@@ -39,9 +39,6 @@
       },
       "SYSTEM_FROM_EMAIL": {
         "description": "Sender for sign-in codes, on a domain onboarded to Cloudflare Email Service, e.g. hello@news.example.com."
-      },
-      "PUBLIC_URL": {
-        "description": "Optional public origin (https://...). Leave empty to use the workers.dev URL."
       }
     }
   }

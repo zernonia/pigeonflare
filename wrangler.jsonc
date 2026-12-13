@@ -7,9 +7,8 @@
   "observability": { "enabled": true },
 
   "vars": {
-    // Optional. The public origin, e.g. https://pigeonflare.<you>.workers.dev.
-    // Left empty, Pigeonflare learns it from the first request it serves.
-    "PUBLIC_URL": "",
+    // Optional: add "PUBLIC_URL": "https://news.example.com" to pin the origin used in email links.
+    // Without it, Pigeonflare learns the origin from the first request it serves (e.g. your workers.dev URL).
     // Emails per queue message, and the pause thresholds (fractions).
     "SEND_BATCH_SIZE": "10",
     "PAUSE_BOUNCE_RATE": "0.05",

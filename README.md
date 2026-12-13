@@ -83,7 +83,7 @@ npm run deploy                              # applies migrations, then deploys
 | `ADMIN_EMAILS` | Comma-separated addresses allowed to sign in. Removing an address ends its sessions. |
 | `SYSTEM_FROM_EMAIL` | Sends sign-in codes. Must be on your onboarded domain. |
 
-Optional vars in `wrangler.jsonc`: `PUBLIC_URL` (otherwise learned from the first request, e.g. your `workers.dev` URL), `SEND_BATCH_SIZE` (emails per queue message, default 10), `PAUSE_BOUNCE_RATE` (0.05), `PAUSE_COMPLAINT_RATE` (0.001).
+Optional vars in `wrangler.jsonc`: `PUBLIC_URL` (not set by default; add it to pin the origin used in email links, otherwise it's learned from the first request, e.g. your `workers.dev` URL), `SEND_BATCH_SIZE` (emails per queue message, default 10), `PAUSE_BOUNCE_RATE` (0.05), `PAUSE_COMPLAINT_RATE` (0.001).
 
 ### 3. Set up the newsletter
 
