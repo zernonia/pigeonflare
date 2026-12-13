@@ -260,6 +260,21 @@ describe("suppression sync", () => {
   });
 });
 
+describe("Cloudflare Access setup", () => {
+  it("turns a Cloudflare permission error into a readable message", async () => {
+    const { ctx } = await connected();
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => {
+      const p = new URL(String(u)).pathname;
+      if (p.endsWith("/accounts")) return Response.json({ success: true, result: [{ id: "acc123", name: "A" }], result_info: { total_pages: 1 } });
+      if (p.endsWith("/access/organizations")) return Response.json({ success: true, result: { auth_domain: "z.cloudflareaccess.com" } });
+      return Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 403 });
+    });
+    const { setupAccess } = await import("../src/core/cloudflare");
+    await expect(setupAccess(ctx, "app.pigeonflare.test", ["owner@example.com"])).rejects.toThrow(/access\.write/);
+  });
+});
+
 describe("Cloudflare Access sign-in", () => {
   async function accessFixture(aud = "aud-123") {
     const kp = (await crypto.subtle.generateKey(

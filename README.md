@@ -105,6 +105,8 @@ Open **Cloudflare** in the dashboard and connect, either with **Connect with Clo
 | Zone (all zones) | Zone: Read, Email Sending: Read | listing onboarded sending domains |
 | Account | Access: Apps and Policies: Edit, Access: Organizations…: Read | only for Access sign-in |
 
+For an OAuth client, these are the scope ids: `account-settings.read email-sending.write queues.write zone.read access.write access-acct.read offline_access`. Careful: the dashboard shows two scopes named "Access: Apps and Policies Write"; Pigeonflare needs the account one, `access.write`, not `zone-access.write`.
+
 The token (or OAuth tokens) is stored in D1, encrypted with a key derived from `APP_SECRET`. Once connected:
 
 - **Sending domains**: Settings offers your onboarded Email Service domains instead of a free-text from-address, and warns when a newsletter sends from a domain that isn't onboarded. Sign-in codes fall back to `login@<your domain>`, so `SYSTEM_FROM_EMAIL` is only needed for the very first sign-in.

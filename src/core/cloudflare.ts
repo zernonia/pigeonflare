@@ -408,15 +408,28 @@ export async function setupAccess(ctx: Ctx, hostname: string, admins: string[], 
   } catch {
     throw new AppError(400, "no_zero_trust", "This account has no Zero Trust organization yet. Open Zero Trust in the Cloudflare dashboard once (the free plan is fine), then try again.");
   }
-  const policy = await c.client.createAccessPolicy(c.accountId, "Pigeonflare admins", admins);
-  const app = await c.client.createAccessApp(c.accountId, {
-    name: "Pigeonflare admin",
-    type: "self_hosted",
-    domain: `${hostname}/admin`,
-    session_duration: "24h",
-    app_launcher_visible: false,
-    policies: [{ id: policy.id, precedence: 1 }],
-  });
+  let policy: { id: string }, app: { id: string; aud: string };
+  try {
+    policy = await c.client.createAccessPolicy(c.accountId, "Pigeonflare admins", admins);
+    app = await c.client.createAccessApp(c.accountId, {
+      name: "Pigeonflare admin",
+      type: "self_hosted",
+      domain: `${hostname}/admin`,
+      session_duration: "24h",
+      app_launcher_visible: false,
+      policies: [{ id: policy.id, precedence: 1 }],
+    });
+  } catch (e) {
+    if (!(e instanceof CfApiError)) throw e;
+    const perm = e.status === 403 || e.codes.includes(10000) || e.codes.includes(9109);
+    throw new AppError(
+      400,
+      "access_setup_failed",
+      perm
+        ? `Cloudflare refused (${e.message}). The connection needs account-level "Access: Apps and Policies: Edit" (OAuth scope access.write). Grant it, reconnect, and try again.`
+        : `Cloudflare couldn't create the Access application: ${e.message}`,
+    );
+  }
   const cfg: AccessConfig = { teamDomain: org.auth_domain, aud: app.aud, appId: app.id, hostname };
   await setSetting(ctx, "access", cfg);
   await audit(ctx, null, "cloudflare.access_setup", hostname);
