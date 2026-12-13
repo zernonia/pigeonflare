@@ -1,0 +1,48 @@
+{
+  "name": "pigeonflare",
+  "version": "0.1.0",
+  "description": "Open-source newsletter app that runs entirely on Cloudflare. Agent-first: REST API + MCP.",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "cf-typegen": "wrangler types"
+  },
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.2",
+    "marked": "^18.4.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@vitest/runner": "~4.1.0",
+    "@vitest/snapshot": "~4.1.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2",
+    "vitest": "~4.1.0",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module",
+  "cloudflare": {
+    "bindings": {
+      "APP_SECRET": {
+        "description": "32+ random characters. Signs unsubscribe links and admin sessions. Generate one with: openssl rand -hex 32"
+      },
+      "ADMIN_EMAILS": {
+        "description": "Comma-separated email addresses allowed to sign in to the dashboard (sign-in is by emailed code)."
+      },
+      "SYSTEM_FROM_EMAIL": {
+        "description": "Sender for sign-in codes, on a domain onboarded to Cloudflare Email Service, e.g. hello@news.example.com."
+      },
+      "PUBLIC_URL": {
+        "description": "Optional public origin (https://...). Leave empty to use the workers.dev URL."
+      }
+    }
+  }
+}

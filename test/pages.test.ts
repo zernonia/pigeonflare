@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureEmail, captureQueue, fetchWorker, seedActive, setupPublication } from "./helpers";
+import { createCampaign, scheduleCampaign } from "../src/core/campaigns";
+import { handleQueueMessage } from "../src/core/sending";
+import { htmlToText, markdownToHtml } from "../src/core/render";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("rendering", () => {
+  it("renders Markdown with inline styles and escapes nothing it shouldn't", () => {
+    const html = markdownToHtml("## Tools\n\n![Cover](https://x.test/a.png)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> tip");
+    expect(html).toMatch(/<h2 style="[^"]+">Tools<\/h2>/);
+    expect(html).toMatch(/<img src="https:\/\/x.test\/a.png" alt="Cover" width="560" style=/);
+    expect(html).not.toMatch(/<p[^>]*><img/);
+    expect(html).toContain("<table");
+    expect(htmlToText(html)).toContain("[Cover]");
+  });
+});
+
+describe("public archive", () => {
+  it("lists sent issues, renders an issue with OG tags, and serves RSS + sitemap", async () => {
+    const { ctx, pub } = await setupPublication();
+    await seedActive(ctx, pub.id, 2);
+    const q = captureQueue();
+    captureEmail();
+    const c = await createCampaign(ctx, pub.id, { subject: "Issue <one>", preheader: "Five new tools", markdown: "![Hero](https://aigamevault.com/h.png)\n\nHello" });
+    const draft = await createCampaign(ctx, pub.id, { subject: "Secret draft", markdown: "shh" });
+    await scheduleCampaign(ctx, pub.id, c.id, { now: true });
+    while (q.length) await handleQueueMessage(ctx, q.shift()!, 1);
+
+    const list = await (await fetchWorker(`/p/${pub.slug}`)).text();
+    expect(list).toContain("Issue &lt;one&gt;");
+    expect(list).not.toContain("Secret draft");
+    expect(list).toContain(`action="https://pigeonflare.test/public/${pub.slug}/subscribe"`);
+
+    const issue = await fetchWorker(`/p/${pub.slug}/${c.slug}`);
+    expect(issue.status).toBe(200);
+    const page = await issue.text();
+    expect(page).toContain('property="og:image" content="https://aigamevault.com/h.png"');
+    expect(page).toContain('name="viewport"');
+    expect(page).not.toContain("{{unsubscribe_url}}");
+
+    expect((await fetchWorker(`/p/${pub.slug}/${draft.slug}`)).status).toBe(404);
+
+    const rss = await fetchWorker(`/p/${pub.slug}/rss.xml`);
+    expect(rss.headers.get("content-type")).toContain("rss+xml");
+    expect(await rss.text()).toContain(`<link>https://pigeonflare.test/p/${pub.slug}/${c.slug}</link>`);
+
+    const sitemap = await (await fetchWorker("/sitemap.xml")).text();
+    expect(sitemap).toContain(`/p/${pub.slug}/${c.slug}</loc>`);
+  });
+});
+
+describe("admin sign-in", () => {
+  it("emails a code only to admin addresses, then signs in with a cookie", async () => {
+    await setupPublication();
+    const mail = captureEmail();
+    const form = (data: Record<string, string>) => {
+      const f = new URLSearchParams(data);
+      return { method: "POST", body: f.toString(), headers: { "content-type": "application/x-www-form-urlencoded" }, redirect: "manual" as const };
+    };
+
+    expect((await fetchWorker("/admin", { redirect: "manual" })).headers.get("location")).toBe("/admin/login");
+
+    await fetchWorker("/admin/login", form({ email: "stranger@example.com" }));
+    expect(mail.sent).toHaveLength(0);
+
+    await fetchWorker("/admin/login", form({ email: "Owner@Example.com" }));
+    expect(mail.sent).toHaveLength(1);
+    const code = mail.sent[0]!.subject.match(/(\d{6})/)![1]!;
+
+    const bad = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code: code === "000000" ? "111111" : "000000" }));
+    expect(bad.headers.get("set-cookie")).toBeNull();
+
+    const ok = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code }));
+    const cookie = ok.headers.get("set-cookie")!.split(";")[0]!;
+    expect(cookie).toMatch(/^pf_session=/);
+
+    const dash = await fetchWorker("/admin", { headers: { cookie } });
+    expect(dash.status).toBe(200);
+    expect(await dash.text()).toContain("New confirmed subscribers by week");
+
+    for (const path of ["/admin/subscribers", "/admin/campaigns", "/admin/campaigns/new", "/admin/keys", "/admin/settings"]) {
+      expect((await fetchWorker(path, { headers: { cookie } })).status, path).toBe(200);
+    }
+
+    const csrf = await fetchWorker("/admin/keys", { ...form({ name: "x", scopes: "read" }), headers: { cookie, origin: "https://evil.example", "content-type": "application/x-www-form-urlencoded" } });
+    expect(csrf.status).toBe(403);
+
+    // A used code can't be reused.
+    const reuse = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code }));
+    expect(reuse.headers.get("set-cookie")).toBeNull();
+  });
+});

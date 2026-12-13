@@ -1,0 +1,10 @@
+# Copy to .dev.vars for local development. The Deploy to Cloudflare button asks for these as secrets.
+
+# 32+ random characters. Signs unsubscribe links and admin sessions. `openssl rand -hex 32`
+APP_SECRET=
+
+# Who can sign in to the dashboard (comma-separated). Sign-in is by a code sent to this address.
+ADMIN_EMAILS=
+
+# Sender for sign-in codes, on a domain onboarded to Cloudflare Email Service.
+SYSTEM_FROM_EMAIL=

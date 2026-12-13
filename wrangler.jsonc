@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pigeonflare",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  "vars": {
+    // Optional. The public origin, e.g. https://pigeonflare.<you>.workers.dev.
+    // Left empty, Pigeonflare learns it from the first request it serves.
+    "PUBLIC_URL": "",
+    // Emails per queue message, and the pause thresholds (fractions).
+    "SEND_BATCH_SIZE": "10",
+    "PAUSE_BOUNCE_RATE": "0.05",
+    "PAUSE_COMPLAINT_RATE": "0.001"
+  },
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pigeonflare", "migrations_dir": "migrations" }
+  ],
+
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "pigeonflare-images" }],
+
+  "send_email": [{ "name": "EMAIL" }],
+
+  "queues": {
+    "producers": [{ "binding": "SEND", "queue": "pigeonflare-send" }],
+    "consumers": [
+      // One consumer, one message (= SEND_BATCH_SIZE emails) at a time: slow on purpose.
+      { "queue": "pigeonflare-send", "max_batch_size": 1, "max_concurrency": 1, "max_retries": 100 },
+      // Email Service bounce / complaint events (see README: "Bounces and complaints").
+      { "queue": "pigeonflare-email-events", "max_batch_size": 25, "max_retries": 10 }
+    ]
+  },
+
+  "ratelimits": [
+    { "name": "SIGNUP_LIMITER", "namespace_id": "4201", "simple": { "limit": 5, "period": 60 } }
+  ],
+
+  "triggers": { "crons": ["* * * * *"] }
+}
