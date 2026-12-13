@@ -4,8 +4,8 @@
   "description": "Open-source newsletter app that runs entirely on Cloudflare. Agent-first: REST API + MCP.",
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "db:generate": "drizzle-kit generate",
+    "deploy": "wrangler deploy",
+    "db:generate": "drizzle-kit generate && node scripts/embed-migrations.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "typecheck": "tsc -p .",
     "test": "vitest run",

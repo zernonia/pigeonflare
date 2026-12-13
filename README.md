@@ -79,7 +79,7 @@ npx wrangler queues create pigeonflare-email-events
 npx wrangler secret put APP_SECRET          # openssl rand -hex 32
 npx wrangler secret put ADMIN_EMAILS        # you@example.com
 npx wrangler secret put SYSTEM_FROM_EMAIL   # hello@news.example.com
-npm run deploy                              # applies migrations, then deploys
+npm run deploy                              # the Worker applies its own D1 migrations on first request
 ```
 
 | Secret | What it's for |
@@ -217,7 +217,7 @@ npm test                         # Vitest inside the Workers runtime (@cloudflar
 # Optional: CF_API_BASE=http://127.0.0.1:<port> in .dev.vars points the Cloudflare client at a local mock API
 ```
 
-The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http://localhost:8787/cdn-cgi/handler/scheduled"` (run dev with `--test-scheduled`). Schema changes: edit `src/db/schema.ts`, run `npm run db:generate`, and commit the new file in `migrations/`.
+The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http://localhost:8787/cdn-cgi/handler/scheduled"` (run dev with `--test-scheduled`). Schema changes: edit `src/db/schema.ts`, run `npm run db:generate` (writes `migrations/` and embeds them in `src/db/migrations.gen.ts`), and commit both. Deployed Workers apply pending migrations on their own; `wrangler d1 migrations apply` still works and shares the same `d1_migrations` table.
 
 ```
 src/
