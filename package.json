@@ -31,9 +31,6 @@
   "type": "module",
   "cloudflare": {
     "bindings": {
-      "APP_SECRET": {
-        "description": "32+ random characters. Signs unsubscribe links and admin sessions. Generate one with: openssl rand -hex 32"
-      },
       "ADMIN_EMAILS": {
         "description": "Comma-separated email addresses allowed to sign in to the dashboard (sign-in is by emailed code)."
       },

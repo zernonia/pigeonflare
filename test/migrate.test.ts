@@ -34,3 +34,21 @@ describe("self-applying migrations", () => {
     await DB.prepare("INSERT INTO settings (key, value) VALUES ('probe', '1')").run();
   });
 });
+
+describe("APP_SECRET fallback", () => {
+  it("generates one secret on first start, stores it, and reuses it", async () => {
+    const { ensureAppSecret, _resetAppSecretCache } = await import("../src/lib/app-secret");
+    await runMigrations(DB);
+    _resetAppSecretCache();
+    const a = { DB, APP_SECRET: "" } as any;
+    const b = { DB, APP_SECRET: undefined } as any;
+    await ensureAppSecret(a);
+    _resetAppSecretCache();
+    await ensureAppSecret(b);
+    expect(a.APP_SECRET).toMatch(/^[0-9a-f]{64}$/);
+    expect(b.APP_SECRET).toBe(a.APP_SECRET);
+    const set = { DB, APP_SECRET: "explicit-secret-0123456789" } as any;
+    await ensureAppSecret(set);
+    expect(set.APP_SECRET).toBe("explicit-secret-0123456789");
+  });
+});

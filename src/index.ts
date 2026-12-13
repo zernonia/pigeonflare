@@ -9,14 +9,13 @@ import { mcp } from "./routes/mcp";
 import { pub } from "./routes/public";
 import { html, messagePage } from "./views/layout";
 import { ensureMigrated } from "./db/migrate";
+import { ensureAppSecret } from "./lib/app-secret";
 
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", async (c, next) => {
-  if (!c.env.APP_SECRET || c.env.APP_SECRET.length < 16) {
-    return c.text("Pigeonflare isn't configured: set the APP_SECRET secret (32+ random characters).", 500);
-  }
   await ensureMigrated(c.env.DB);
+  await ensureAppSecret(c.env);
   const origin = new URL(c.req.url).origin;
   c.executionCtx.waitUntil(rememberBaseUrl(c.env, origin).catch(() => {}));
   await next();
@@ -47,6 +46,7 @@ export default {
 
   async queue(batch: MessageBatch<unknown>, env: Env) {
     await ensureMigrated(env.DB);
+    await ensureAppSecret(env);
     const ctx = makeCtx(env, "system");
     for (const msg of batch.messages) {
       try {
@@ -67,6 +67,7 @@ export default {
 
   async scheduled(_controller: ScheduledController, env: Env) {
     await ensureMigrated(env.DB);
+    await ensureAppSecret(env);
     await runScheduler(makeCtx(env, "system"));
   },
 } satisfies ExportedHandler<Env>;

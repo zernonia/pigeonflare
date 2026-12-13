@@ -76,7 +76,6 @@ npx wrangler d1 create pigeonflare          # wrangler adds the binding to wrang
 npx wrangler r2 bucket create pigeonflare-images
 npx wrangler queues create pigeonflare-send
 npx wrangler queues create pigeonflare-email-events
-npx wrangler secret put APP_SECRET          # openssl rand -hex 32
 npx wrangler secret put ADMIN_EMAILS        # you@example.com
 npx wrangler secret put SYSTEM_FROM_EMAIL   # hello@news.example.com
 npm run deploy                              # the Worker applies its own D1 migrations on first request
@@ -84,7 +83,7 @@ npm run deploy                              # the Worker applies its own D1 migr
 
 | Secret | What it's for |
 | --- | --- |
-| `APP_SECRET` | 32+ random characters. Signs unsubscribe links and admin sessions. Changing it invalidates old unsubscribe links. |
+| `APP_SECRET` | Optional. Signs unsubscribe links and admin sessions and encrypts stored Cloudflare tokens. If unset, Pigeonflare generates one on first start and keeps it in D1. Changing it invalidates old unsubscribe links. |
 | `ADMIN_EMAILS` | Comma-separated addresses allowed to sign in. Removing an address ends its sessions. |
 | `SYSTEM_FROM_EMAIL` | Sends sign-in codes. Must be on your onboarded domain. |
 

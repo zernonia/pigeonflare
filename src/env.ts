@@ -8,7 +8,7 @@ export interface Env {
   SIGNUP_LIMITER?: RateLimit;
 
   // Secrets
-  APP_SECRET: string;
+  APP_SECRET: string; // optional at deploy time; generated and stored in D1 if unset
   ADMIN_EMAILS: string;
   SYSTEM_FROM_EMAIL?: string;
   AWS_ACCESS_KEY_ID?: string;
