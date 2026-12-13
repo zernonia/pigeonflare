@@ -24,7 +24,11 @@
   "send_email": [{ "name": "EMAIL" }],
 
   "queues": {
-    "producers": [{ "binding": "SEND", "queue": "pigeonflare-send" }],
+    "producers": [
+      { "binding": "SEND", "queue": "pigeonflare-send" },
+      // Unused by the code; listing it as a producer lets Cloudflare create the queue automatically on deploy.
+      { "binding": "EMAIL_EVENTS", "queue": "pigeonflare-email-events" }
+    ],
     "consumers": [
       // One consumer, one message (= SEND_BATCH_SIZE emails) at a time: slow on purpose.
       { "queue": "pigeonflare-send", "max_batch_size": 1, "max_concurrency": 1, "max_retries": 100 },
