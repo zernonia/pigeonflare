@@ -5,6 +5,7 @@ import { AppError, hmac, normalizeEmail, now, sha256, timingSafeEqual } from "..
 import { audit, type Ctx } from "./context";
 import { listPublications } from "./publications";
 import { simpleEmail } from "./render";
+import { cachedSendingDomains } from "./cloudflare";
 
 // Passwordless admin sign-in: a 6-digit code by email, then a signed session cookie.
 // Admins are the addresses in the ADMIN_EMAILS secret (comma-separated).
@@ -31,8 +32,11 @@ export async function requestLoginCode(ctx: Ctx, rawEmail: string) {
     .onConflictDoUpdate({ target: loginCodes.email, set: { codeHash: await sha256(`${email}:${code}`), expiresAt: now() + CODE_TTL_MS, attempts: 0 } });
 
   const pubs = await listPublications(ctx);
-  const from = ctx.env.SYSTEM_FROM_EMAIL || pubs[0]?.fromEmail;
-  if (!from) throw new AppError(500, "no_sender", "Set the SYSTEM_FROM_EMAIL secret to an address on a domain onboarded to Email Service.");
+  const cfDomain = (await cachedSendingDomains(ctx)).domains.find((d) => d.enabled)?.name;
+  const from = ctx.env.SYSTEM_FROM_EMAIL || pubs[0]?.fromEmail || (cfDomain ? `login@${cfDomain}` : undefined);
+  if (!from) {
+    throw new AppError(500, "no_sender", "No sender for sign-in codes yet. Set SYSTEM_FROM_EMAIL to an address on a domain onboarded to Email Service.");
+  }
   const { html, text } = simpleEmail({
     title: `Your Pigeonflare sign-in code: ${code}`,
     lines: [`Enter ${code} to sign in. It expires in 10 minutes.`, "If you didn't try to sign in, you can ignore this email."],

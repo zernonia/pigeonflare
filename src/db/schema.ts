@@ -173,3 +173,17 @@ export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+// One Cloudflare connection per install (OAuth or API token). Secrets are AES-GCM encrypted with a key derived from APP_SECRET.
+export const cfConnection = sqliteTable("cf_connection", {
+  id: text("id").primaryKey(), // always "default"
+  method: text("method", { enum: ["oauth", "token"] }).notNull(),
+  accountId: text("account_id"),
+  accountName: text("account_name"),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: integer("expires_at"),
+  scopes: text("scopes"),
+  connectedBy: text("connected_by").notNull(),
+  connectedAt: integer("connected_at").notNull(),
+});

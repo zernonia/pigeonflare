@@ -7,6 +7,7 @@ import { archiveUrl, unsubscribeUrl } from "./links";
 import { getPublication, type Publication } from "./publications";
 import { fillPlaceholders, htmlToText, renderCampaignDocument } from "./render";
 import { fireWebhook } from "./webhooks";
+import { applyCfSuppression, pullCfSuppressions } from "./cloudflare";
 import type { Campaign } from "./campaigns";
 
 // Sending pipeline (slow on purpose):
@@ -16,7 +17,8 @@ import type { Campaign } from "./campaigns";
 
 export type QueueMessage =
   | { type: "fanout"; campaignId: string; after?: string | null }
-  | { type: "send"; campaignId: string; sendIds: string[] };
+  | { type: "send"; campaignId: string; sendIds: string[] }
+  | { type: "cf_suppression"; op: "add" | "remove"; email: string; domain: string; why: string };
 
 const FANOUT_PAGE = 500;
 const STALE_CLAIM_MS = 15 * 60_000;
@@ -311,10 +313,19 @@ export async function runScheduler(ctx: Ctx) {
   for (const c of sending) await maybeFinalize(ctx, c.id);
 
   await ctx.env.DB.prepare("DELETE FROM login_codes WHERE expires_at < ?").bind(now()).run();
+
+  // Hourly: pull Cloudflare's own suppression list (no-op when Cloudflare isn't connected).
+  if (new Date().getUTCMinutes() === 17) {
+    await pullCfSuppressions(ctx).catch((e) => console.warn("cloudflare suppression sync failed", e));
+  }
   return { started: due.length };
 }
 
 export async function handleQueueMessage(ctx: Ctx, body: QueueMessage, attempts: number): Promise<number | undefined> {
+  if (body.type === "cf_suppression") {
+    await applyCfSuppression(ctx, body);
+    return undefined;
+  }
   if (body.type === "fanout") {
     await fanoutPage(ctx, body.campaignId, body.after ?? null);
     return undefined;

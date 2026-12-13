@@ -7,4 +7,5 @@ APP_SECRET=
 ADMIN_EMAILS=
 
 # Sender for sign-in codes, on a domain onboarded to Cloudflare Email Service.
+# Needed for the first sign-in; after you connect Cloudflare, codes fall back to login@<your sending domain>.
 SYSTEM_FROM_EMAIL=

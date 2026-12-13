@@ -4,7 +4,9 @@ import { desc, eq } from "drizzle-orm";
 import type { Env } from "../env";
 import { auditLog, events } from "../db/schema";
 import { createApiKey, listApiKeys, revokeApiKey, SCOPES } from "../core/apikeys";
-import { makeSession, readSession, requestLoginCode, SESSION_COOKIE, verifyLoginCode } from "../core/auth";
+import { adminEmails, makeSession, readSession, requestLoginCode, SESSION_COOKIE, verifyLoginCode } from "../core/auth";
+import { cachedSendingDomains, getSetting, verifyAccessJwt, type AccessConfig, type SendingDomain } from "../core/cloudflare";
+import { cloudflareRoutes } from "./admin-cloudflare";
 import {
   campaignCounts,
   cancelCampaign,
@@ -36,8 +38,8 @@ import {
 import { AppError } from "../lib/util";
 import { html, messagePage, page, PIGEON, raw, type Raw } from "../views/layout";
 
-type AdminEnv = { Bindings: Env; Variables: { ctx: Ctx; email: string; pubs: Publication[]; pub: Publication | null } };
-type C = Context<AdminEnv>;
+export type AdminEnv = { Bindings: Env; Variables: { ctx: Ctx; email: string; pubs: Publication[]; pub: Publication | null } };
+export type C = Context<AdminEnv>;
 
 export const admin = new Hono<AdminEnv>();
 
@@ -65,7 +67,7 @@ function shell(c: C, title: string, active: string, body: Raw) {
       noindex: true,
       body: html`<header class="top"><div class="wrap">
 <a class="brand" href="/admin">${PIGEON}<span>Pigeonflare</span></a>
-<nav class="tabs">${tab("", "Overview", "home")}${tab("/subscribers", "Subscribers", "subs")}${tab("/campaigns", "Campaigns", "campaigns")}${tab("/keys", "API keys", "keys")}${tab("/settings", "Settings", "settings")}</nav>
+<nav class="tabs">${tab("", "Overview", "home")}${tab("/subscribers", "Subscribers", "subs")}${tab("/campaigns", "Campaigns", "campaigns")}${tab("/keys", "API keys", "keys")}${tab("/cloudflare", "Cloudflare", "cloudflare")}${tab("/settings", "Settings", "settings")}</nav>
 <span class="spacer"></span>
 ${
   pubs.length > 1
@@ -82,7 +84,9 @@ ${
 
 // ---------- auth ----------
 
-admin.get("/login", (c) => {
+admin.get("/login", async (c) => {
+  const access = await getSetting<AccessConfig>(makeCtx(c.env, "public"), "access");
+  const onAccessHost = access && new URL(c.req.url).hostname === access.hostname;
   const sent = c.req.query("sent");
   const email = c.req.query("email") ?? "";
   const err = c.req.query("err");
@@ -96,7 +100,8 @@ ${err ? html`<div class="notice bad">${err}</div>` : ""}
 <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus></label>
 <button class="btn" type="submit">Sign in</button></form><p class="small"><a href="/admin/login">Use another address</a></p>`
         : html`${err ? html`<div class="notice bad">${err}</div>` : ""}<form class="stack" method="post" action="/admin/login">
-<label>Email<input type="email" name="email" required autofocus></label><button class="btn" type="submit">Email me a code</button></form>`,
+<label>Email<input type="email" name="email" required autofocus></label><button class="btn" type="submit">Email me a code</button></form>
+${access && !onAccessHost ? html`<p class="small" style="margin-top:14px"><a href="https://${access.hostname}/admin">Sign in with Cloudflare Access</a> on ${access.hostname}</p>` : ""}`,
     ),
   );
 });
@@ -134,7 +139,10 @@ admin.post("/login/verify", async (c) => {
 admin.use("*", async (c, next) => {
   if (c.req.path.startsWith("/admin/login")) return next();
   const ctx = makeCtx(c.env, "user");
-  const email = await readSession(ctx, getCookie(c, SESSION_COOKIE));
+  // Cloudflare Access (if set up) signs each request; otherwise fall back to the emailed-code session.
+  const accessEmail = await verifyAccessJwt(ctx, c.req.header("cf-access-jwt-assertion")).catch(() => null);
+  const email =
+    (accessEmail && adminEmails(ctx).includes(accessEmail) ? accessEmail : null) ?? (await readSession(ctx, getCookie(c, SESSION_COOKIE)));
   if (!email) return c.redirect("/admin/login", 303);
   // CSRF: state-changing requests must come from our own origin.
   if (c.req.method === "POST") {
@@ -500,13 +508,27 @@ admin.post("/keys/:id/revoke", async (c) => {
 
 // ---------- settings ----------
 
-function pubForm(action: string, p?: Publication | null) {
+function fromField(p: Publication | null | undefined, domains: SendingDomain[]) {
+  const ready = domains.filter((d) => d.enabled);
+  if (ready.length === 0) {
+    return html`<label>From email <span class="hint">On a domain onboarded to Email Service, e.g. hello@news.example.com. <a href="/admin/cloudflare">Connect Cloudflare</a> to pick from your domains.</span><input type="email" name="from_email" value="${p?.fromEmail ?? ""}" required></label>`;
+  }
+  const [local, dom] = (p?.fromEmail ?? "hello@").split("@");
+  const known = ready.some((d) => d.name === dom);
+  return html`<label>From email <span class="hint">Your onboarded Email Service domains</span>
+<span class="row" style="gap:6px;flex-wrap:nowrap"><input name="from_local" value="${local || "hello"}" required style="flex:1" aria-label="Address before the @"><span class="muted">@</span>
+<select name="from_domain" style="flex:1.4" aria-label="Sending domain">${ready.map((d) => html`<option ${d.name === dom ? raw("selected") : ""}>${d.name}</option>`)}${
+    dom && !known ? html`<option selected value="${dom}">${dom} (not onboarded)</option>` : ""
+  }</select></span></label>`;
+}
+
+function pubForm(action: string, p?: Publication | null, domains: SendingDomain[] = []) {
   const v = (x: string | null | undefined) => x ?? "";
   return html`<form class="stack" method="post" action="${action}">
 <div class="two"><label>Name<input name="name" value="${v(p?.name)}" required></label><label>Slug <span class="hint">Used in /p/&lt;slug&gt;</span><input name="slug" value="${v(p?.slug)}"></label></div>
 <label>Description <span class="hint">Shown on the archive page</span><input name="description" value="${v(p?.description)}"></label>
 <div class="two"><label>From name<input name="from_name" value="${v(p?.fromName)}"></label>
-<label>From email <span class="hint">On a domain onboarded to Email Service, e.g. hello@news.example.com</span><input type="email" name="from_email" value="${v(p?.fromEmail)}" required></label></div>
+${fromField(p, domains)}</div>
 <div class="two"><label>Reply-to <span class="hint">Optional</span><input type="email" name="reply_to" value="${v(p?.replyTo)}"></label>
 <label>Website<input type="url" name="website_url" value="${v(p?.websiteUrl)}" placeholder="https://"></label></div>
 <label>Postal address for the footer <span class="hint">Required before sending</span><input name="footer_address" value="${v(p?.footerAddress)}" required></label>
@@ -523,7 +545,7 @@ function pubInput(f: Record<string, unknown>) {
     slug: String(f.slug ?? "") || undefined,
     description: String(f.description ?? ""),
     fromName: String(f.from_name ?? ""),
-    fromEmail: String(f.from_email ?? ""),
+    fromEmail: f.from_domain ? `${String(f.from_local ?? "").trim()}@${String(f.from_domain)}` : String(f.from_email ?? ""),
     replyTo: String(f.reply_to ?? "") || null,
     websiteUrl: String(f.website_url ?? "") || null,
     footerAddress: String(f.footer_address ?? ""),
@@ -538,8 +560,9 @@ admin.get("/settings", async (c) => {
   const p = c.get("pub");
   const ctx = c.get("ctx");
   const base = await getBaseUrl(ctx);
+  const { domains } = await cachedSendingDomains(ctx);
   if (!p) {
-    return shell(c, "Set up", "settings", html`<h1>Create your newsletter</h1><p class="muted">One publication is one newsletter. You can add more later.</p><div class="card" style="margin-top:14px">${pubForm("/admin/settings/create")}</div>`);
+    return shell(c, "Set up", "settings", html`<h1>Create your newsletter</h1><p class="muted">One publication is one newsletter. You can add more later.</p><div class="card" style="margin-top:14px">${pubForm("/admin/settings/create", null, domains)}</div>`);
   }
   const snippet = `<form data-pigeonflare method="post" action="${base}/public/${p.slug}/subscribe">
   <input type="email" name="email" placeholder="you@example.com" required>
@@ -553,9 +576,9 @@ admin.get("/settings", async (c) => {
     c,
     "Settings",
     "settings",
-    html`<h1>Settings</h1><div class="card" style="margin-top:14px">${pubForm("/admin/settings", p)}</div>
+    html`<h1>Settings</h1><div class="card" style="margin-top:14px">${pubForm("/admin/settings", p, domains)}</div>
 <h2>Embeddable form</h2><div class="card"><p class="small muted" style="margin-top:0">Paste into any page on an allowed origin. Works without JavaScript too.</p><pre class="mono small" style="white-space:pre-wrap">${snippet}</pre></div>
-<h2>Another newsletter</h2><details class="card"><summary>Create a new publication</summary><div style="margin-top:12px">${pubForm("/admin/settings/create")}</div></details>`,
+<h2>Another newsletter</h2><details class="card"><summary>Create a new publication</summary><div style="margin-top:12px">${pubForm("/admin/settings/create", null, domains)}</div></details>`,
   );
 });
 
@@ -572,3 +595,4 @@ admin.post("/settings/create", async (c) => {
   return c.redirect(`/admin?ok=${encodeURIComponent(`Created ${p.name}.`)}`, 303);
 });
 
+cloudflareRoutes(admin, shell, back);

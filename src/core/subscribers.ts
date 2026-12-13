@@ -7,6 +7,7 @@ import { confirmUrl } from "./links";
 import { getPublication, type Publication } from "./publications";
 import { simpleEmail } from "./render";
 import { fireWebhook } from "./webhooks";
+import { applyCfSuppression, domainOf, getConnection, queueCfSuppression } from "./cloudflare";
 
 export type Subscriber = typeof subscribers.$inferSelect;
 
@@ -98,6 +99,13 @@ export async function addSubscriber(ctx: Ctx, publicationId: string, input: Subs
       return { id: existing.id, status: existing.status, created: false };
     }
     if (existing.status === "unsubscribed") {
+      // They opted back in: lift the Cloudflare suppression Pigeonflare added when they left,
+      // before sending the confirmation (which Cloudflare would otherwise refuse).
+      if ((await getConnection(ctx))?.accountId) {
+        await applyCfSuppression(ctx, { op: "remove", email, domain: domainOf(pub.fromEmail), why: "resubscribe" }).catch((e) =>
+          console.warn("could not lift Cloudflare suppression", e),
+        );
+      }
       await ctx.db
         .update(subscribers)
         .set({ status: pub.doubleOptIn ? "pending" : "active", unsubscribedAt: null, confirmedAt: pub.doubleOptIn ? null : now() })
@@ -213,6 +221,7 @@ export async function unsubscribe(ctx: Ctx, subscriberId: string, data: { campai
   await logEvent(ctx, sub.publicationId, sub.id, "unsubscribe", { campaignId: data.campaignId ?? null, method: data.method });
   await audit(ctx, sub.publicationId, "subscriber.unsubscribe", sub.id);
   const pub = await getPublication(ctx, sub.publicationId);
+  await queueCfSuppression(ctx, "add", sub.email, domainOf(pub.fromEmail), `unsubscribed (${data.method})`);
   await fireWebhook(pub, "subscriber.unsubscribed", { id: sub.id, email: sub.email, campaignId: data.campaignId ?? null });
   return { ...sub, status: statusAfter };
 }
@@ -231,6 +240,8 @@ export async function eraseSubscriber(ctx: Ctx, publicationId: string, id: strin
     ctx.db.delete(subscribers).where(eq(subscribers.id, id)),
   ]);
   await audit(ctx, publicationId, "subscriber.erase", id);
+  const pub = await getPublication(ctx, publicationId);
+  await queueCfSuppression(ctx, "remove", sub.email, domainOf(pub.fromEmail), "erased");
   return { id, erased: true };
 }
 

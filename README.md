@@ -12,6 +12,10 @@ An open-source newsletter app that runs entirely on Cloudflare: Workers, D1, Que
 | --- | --- |
 | <img src="docs/email-mobile.png" width="300"> | <img src="docs/archive-mobile.png" width="300"> |
 
+| Connected to Cloudflare: domains, bounce events, suppression sync, Access |
+| --- |
+| ![Cloudflare](docs/cloudflare.png) |
+
 ## What you get
 
 - **Signups**: REST API, an embeddable form (plain HTML plus a 600-byte script), a honeypot field and a per-IP rate limit.
@@ -23,6 +27,7 @@ An open-source newsletter app that runs entirely on Cloudflare: Workers, D1, Que
 - **Public archive** at `/p/<publication>` with per-issue pages, Open Graph tags, RSS and a sitemap.
 - **Dashboard**: subscribers (search, CSV import/export, GDPR erase), campaigns, settings, API keys, activity log. Sign-in is by emailed code. There are no passwords.
 - **Agent-first**: scoped API keys, `/v1` REST and an MCP server at `/mcp`. The API, MCP and dashboard call the same core functions, and every write lands in `audit_log`.
+- **Talks to Cloudflare for you**: connect your account (OAuth or an API token) and the dashboard lists your onboarded sending domains, connects bounce and complaint events in one click, syncs suppressions both ways, and can put the dashboard behind Cloudflare Access.
 - **Multi-tenant from day one**: every table carries `publication_id`, so one install can run several newsletters.
 
 Not in v1: paid subscriptions, a drag-and-drop editor, A/B tests, open/click tracking.
@@ -83,15 +88,39 @@ npm run deploy                              # applies migrations, then deploys
 | `ADMIN_EMAILS` | Comma-separated addresses allowed to sign in. Removing an address ends its sessions. |
 | `SYSTEM_FROM_EMAIL` | Sends sign-in codes. Must be on your onboarded domain. |
 
-Optional vars in `wrangler.jsonc`: `PUBLIC_URL` (not set by default; add it to pin the origin used in email links, otherwise it's learned from the first request, e.g. your `workers.dev` URL), `SEND_BATCH_SIZE` (emails per queue message, default 10), `PAUSE_BOUNCE_RATE` (0.05), `PAUSE_COMPLAINT_RATE` (0.001).
+Optional Cloudflare vars: `CF_OAUTH_CLIENT_ID`, `CF_OAUTH_SCOPES`, `CF_OAUTH_REDIRECT_URI`, `CF_OAUTH_CLIENT_SECRET` (secret, only for confidential clients), `OAUTH_RELAY=1` (relay host only), `EVENTS_QUEUE_NAME`. Other optional vars in `wrangler.jsonc`: `PUBLIC_URL` (not set by default; add it to pin the origin used in email links, otherwise it's learned from the first request, e.g. your `workers.dev` URL), `SEND_BATCH_SIZE` (emails per queue message, default 10), `PAUSE_BOUNCE_RATE` (0.05), `PAUSE_COMPLAINT_RATE` (0.001).
 
 ### 3. Set up the newsletter
 
 Open `https://pigeonflare.<you>.workers.dev/admin`, enter your admin address, type the code from your inbox, and fill in the setup form: name, from address (on the onboarded domain), **postal footer address** (required before anything can be sent) and the origins allowed to post your signup form.
 
-### 4. Bounces and complaints (recommended)
+### 4. Connect Cloudflare (recommended)
 
-Subscribe the events queue to your sending domain:
+Open **Cloudflare** in the dashboard and connect, either with **Connect with Cloudflare** (OAuth, see below) or by pasting an API token with these permissions:
+
+| Scope | Permission | Used for |
+| --- | --- | --- |
+| Account | Account Settings: Read | finding your account |
+| Account | Email Sending: Edit | suppression sync |
+| Account | Queues: Edit | bounce/complaint event subscriptions |
+| Zone (all zones) | Zone: Read, Email Sending: Read | listing onboarded sending domains |
+| Account | Access: Apps and Policies: Edit, Access: Organizations…: Read | only for Access sign-in |
+
+The token (or OAuth tokens) is stored in D1, encrypted with a key derived from `APP_SECRET`. Once connected:
+
+- **Sending domains**: Settings offers your onboarded Email Service domains instead of a free-text from-address, and warns when a newsletter sends from a domain that isn't onboarded. Sign-in codes fall back to `login@<your domain>`, so `SYSTEM_FROM_EMAIL` is only needed for the very first sign-in.
+- **Bounce and complaint events**: one click per domain creates the `email.sending` event subscription to `pigeonflare-email-events`. Hard bounces and complaints then mark the subscriber, add a suppression and feed the auto-pause rails.
+- **Suppression sync**: unsubscribes are added to Cloudflare's suppression list (scoped to the sending domain, noted `pigeonflare: …`); re-subscribing lifts only those entries. Every hour, Cloudflare's own complaint, hard-bounce and manual suppressions are pulled in.
+- **Cloudflare Access**: on a custom domain, one click creates an Access application for `/admin` with a policy allowing `ADMIN_EMAILS`. Pigeonflare verifies the `Cf-Access-Jwt-Assertion` signature, audience, issuer and expiry on every request. Emailed codes keep working as a fallback.
+
+#### OAuth
+
+Cloudflare supports third-party OAuth clients (Authorization Code with PKCE). Two ways to use it:
+
+- **Your own client (private):** in the Cloudflare dashboard, **Manage account → OAuth clients → Create**, token auth method `none` (PKCE), redirect URI `https://<your pigeonflare>/admin/cloudflare/callback`, and the scopes matching the table above (`GET https://api.cloudflare.com/client/v4/oauth/scopes` lists the exact names). Then set `CF_OAUTH_CLIENT_ID` and `CF_OAUTH_SCOPES` (space-separated) as vars.
+- **One public client for every install (relay):** the project owner registers a public client whose redirect URI is `https://<relay host>/oauth/relay`, and runs a Pigeonflare there with `OAUTH_RELAY=1`. Installs set `CF_OAUTH_CLIENT_ID`, `CF_OAUTH_SCOPES` and `CF_OAUTH_REDIRECT_URI=https://<relay host>/oauth/relay`. The relay only shows "Continue to <your host>" and forwards the code to that install's `/admin/cloudflare/callback`; the code is useless without the install's PKCE verifier, and the relay stores nothing.
+
+Prefer the command line? Subscribe the events queue to your sending domain yourself:
 
 ```sh
 npx wrangler queues subscription create pigeonflare-email-events \
@@ -185,6 +214,7 @@ cp .dev.vars.example .dev.vars   # fill in the three values
 npm run dev                      # local D1, R2 and Queues; email is simulated and written to .wrangler/tmp/email
 npm run typecheck
 npm test                         # Vitest inside the Workers runtime (@cloudflare/vitest-plugin)
+# Optional: CF_API_BASE=http://127.0.0.1:<port> in .dev.vars points the Cloudflare client at a local mock API
 ```
 
 The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http://localhost:8787/cdn-cgi/handler/scheduled"` (run dev with `--test-scheduled`). Schema changes: edit `src/db/schema.ts`, run `npm run db:generate`, and commit the new file in `migrations/`.
@@ -192,7 +222,9 @@ The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http:
 ```
 src/
   core/        plain functions shared by API, MCP, dashboard and queue (subscribers, campaigns, sending, email-events, auth, …)
-  routes/      thin adapters: api.ts (/v1), mcp.ts (/mcp), admin.ts (/admin), public.ts (forms, confirm, unsubscribe, archive)
+  core/cloudflare.ts  connection (OAuth/token, encrypted), sending domains, event subscriptions, suppression sync, Access
+  cf/api.ts    small typed Cloudflare REST client
+  routes/      thin adapters: api.ts (/v1), mcp.ts (/mcp), admin.ts + admin-cloudflare.ts (/admin), public.ts (forms, confirm, unsubscribe, archive, OAuth relay)
   senders/     Sender interface, CloudflareSender, SesSender (v1.1)
   db/schema.ts Drizzle schema → migrations/
 test/          subscribers, sending (200-address run, crash + resume, limits, bounces), API + MCP, pages + sign-in

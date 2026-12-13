@@ -8,6 +8,7 @@ import { getPublicationBySlug, listPublications, type Publication } from "../cor
 import { addSubscriber, confirmSubscriber, findByConfirmToken, unsubscribe } from "../core/subscribers";
 import { renderCampaignDocument, fillPlaceholders } from "../core/render";
 import { AppError, escapeXml } from "../lib/util";
+import { decodeState, relayTarget } from "../core/cloudflare";
 import { html, messagePage, page, PIGEON, raw } from "../views/layout";
 
 export const pub = new Hono<{ Bindings: Env }>();
@@ -287,4 +288,32 @@ pub.get("/img/*", async (c) => {
     "cache-control": obj.httpMetadata?.cacheControl ?? "public, max-age=86400",
     etag: obj.httpEtag,
   });
+});
+
+// ---------- OAuth relay (only when OAUTH_RELAY=1) ----------
+// One public "Pigeonflare" OAuth client can serve every self-hosted install: Cloudflare redirects here,
+// and this page forwards the code to the install named in `state`. The code is useless without that
+// install's PKCE verifier, and the person sees where they're being sent before anything happens.
+pub.get("/oauth/relay", async (c) => {
+  if (c.env.OAUTH_RELAY !== "1") return c.text("not found", 404);
+  const state = decodeState(c.req.query("state"));
+  const target = state ? relayTarget(state.r) : null;
+  if (!target) return c.html(messagePage("Invalid link", html`<p>This sign-in link isn't valid. Start again from your Pigeonflare dashboard.</p>`), 400);
+  const params = new URLSearchParams({ state: c.req.query("state")! });
+  for (const k of ["code", "error", "error_description"]) {
+    const v = c.req.query(k);
+    if (v) params.set(k, v);
+  }
+  const next = `${target.toString()}?${params}`;
+  return c.html(
+    messagePage(
+      "Finish connecting",
+      html`<p>Cloudflare approved the connection. Continue to your Pigeonflare at</p>
+<p class="mono" style="word-break:break-all"><strong>${target.host}</strong></p>
+<p class="small muted">Only continue if that's your own dashboard.</p>
+<p><a class="btn" href="${next}" rel="noreferrer">Continue to ${target.host}</a></p>`,
+    ),
+    200,
+    { "referrer-policy": "no-referrer", "cache-control": "no-store" },
+  );
 });
