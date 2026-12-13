@@ -119,7 +119,11 @@ ${accounts.map((a, i) => html`<label class="check"><input type="radio" name="acc
       "cloudflare",
       html`<div class="row between"><div><h1>Cloudflare</h1>
 <p class="muted">Connected to <strong>${conn.accountName ?? conn.accountId}</strong> by ${conn.method === "oauth" ? "OAuth" : "API token"} · ${conn.connectedBy.replace("user:", "")} · ${ago(conn.connectedAt)}</p></div>
-<form method="post" action="/admin/cloudflare/disconnect" onsubmit="return confirm('Disconnect Cloudflare? Pigeonflare keeps working; these automations stop.')"><button class="btn ghost">Disconnect</button></form></div>
+<div class="row">${
+        conn.method === "oauth" && oauthConfigured(ctx)
+          ? html`<form method="post" action="/admin/cloudflare/connect"><button class="btn ghost" title="Approve again, for example after the OAuth client's scopes changed">Reconnect</button></form>`
+          : ""
+      }<form method="post" action="/admin/cloudflare/disconnect" onsubmit="return confirm('Disconnect Cloudflare? Pigeonflare keeps working; these automations stop.')"><button class="btn ghost">Disconnect</button></form></div></div>
 
 <h2>Sending domains</h2>
 <div class="card" style="padding:0">
