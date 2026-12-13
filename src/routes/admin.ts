@@ -85,6 +85,8 @@ ${
 // ---------- auth ----------
 
 admin.get("/login", async (c) => {
+  // Already signed in (for example, the code form was submitted twice): go straight in.
+  if (await readSession(makeCtx(c.env, "public"), getCookie(c, SESSION_COOKIE))) return c.redirect("/admin", 303);
   const access = await getSetting<AccessConfig>(makeCtx(c.env, "public"), "access");
   const onAccessHost = access && new URL(c.req.url).hostname === access.hostname;
   const sent = c.req.query("sent");
@@ -124,6 +126,7 @@ admin.post("/login/verify", async (c) => {
   const email = String(form.email ?? "");
   const ctx = makeCtx(c.env, "public");
   const ok = await verifyLoginCode(ctx, email, String(form.code ?? ""));
+  if (!ok && (await readSession(ctx, getCookie(c, SESSION_COOKIE)))) return c.redirect("/admin", 303);
   if (!ok) return c.redirect(`/admin/login?sent=1&email=${encodeURIComponent(email)}&err=${encodeURIComponent("That code is wrong or expired.")}`, 303);
   setCookie(c, SESSION_COOKIE, await makeSession(c.env.APP_SECRET, ok), {
     httpOnly: true,

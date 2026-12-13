@@ -90,5 +90,12 @@ describe("admin sign-in", () => {
     // A used code can't be reused.
     const reuse = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code }));
     expect(reuse.headers.get("set-cookie")).toBeNull();
+    expect(reuse.headers.get("location")).toContain("err=");
+
+    // ...but submitting it again from a browser that is already signed in just goes to the dashboard.
+    const again = await fetchWorker("/admin/login/verify", { ...form({ email: "owner@example.com", code }), headers: { cookie, "content-type": "application/x-www-form-urlencoded" } });
+    expect(again.headers.get("location")).toBe("/admin");
+    const loginPage = await fetchWorker("/admin/login", { headers: { cookie }, redirect: "manual" });
+    expect(loginPage.headers.get("location")).toBe("/admin");
   });
 });
