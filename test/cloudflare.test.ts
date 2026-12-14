@@ -169,7 +169,7 @@ describe("sending domains", () => {
     const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
     const page = await (await fetchWorker("/admin/settings", { headers: { cookie } })).text();
     expect(page).toContain('name="from_domain"');
-    expect(page).toMatch(/<option selected>news\.aigamevault\.com<\/option>/);
+    expect(page).toMatch(/<option value="news\.aigamevault\.com" selected>news\.aigamevault\.com<\/option>/);
     expect(page).not.toMatch(/<option[^>]*>aigamevault\.com<\/option>/); // not enabled → not offered
   });
 

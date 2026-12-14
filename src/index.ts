@@ -7,11 +7,22 @@ import { admin } from "./routes/admin";
 import { api, errorResponse } from "./routes/api";
 import { mcp } from "./routes/mcp";
 import { pub } from "./routes/public";
-import { html, messagePage } from "./views/layout";
+import { html, messagePage, UISPACE_CSS_PATH } from "./views/layout";
+import { linkButton } from "./views/ui";
+import { UISPACE_CSS } from "./views/uispace.gen";
 import { ensureMigrated } from "./db/migrate";
 import { ensureAppSecret } from "./lib/app-secret";
 
 const app = new Hono<{ Bindings: Env }>();
+
+// The uispace theme, before the DB middleware: it needs nothing but the bundle. The current hash
+// is cached for a year; an old hash (a page cached across a deploy) still gets today's CSS.
+app.get("/assets/:file{ui\\.[a-f0-9]+\\.css}", (c) =>
+  c.body(UISPACE_CSS, 200, {
+    "content-type": "text/css; charset=utf-8",
+    "cache-control": c.req.path === UISPACE_CSS_PATH ? "public, max-age=31536000, immutable" : "public, max-age=300",
+  }),
+);
 
 app.use("*", async (c, next) => {
   await ensureMigrated(c.env.DB);
@@ -30,8 +41,8 @@ app.get("/", (c) =>
   c.html(
     messagePage(
       "Pigeonflare",
-      html`<p>A newsletter that runs on Cloudflare.</p><p><a class="btn" href="/admin">Open the dashboard</a></p>
-<p class="small muted"><a href="https://github.com/zernonia/pigeonflare">Source (AGPL-3.0)</a></p>`,
+      html`<p>A newsletter that runs on Cloudflare.</p><div class="pf-row">${linkButton("/admin", "Open the dashboard", { variant: "solid" })}</div>
+<p class="pf-small pf-muted"><a href="https://github.com/zernonia/pigeonflare">Source (AGPL-3.0)</a></p>`,
       { noindex: false },
     ),
   ),

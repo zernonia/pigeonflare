@@ -10,6 +10,7 @@ import { renderCampaignDocument, fillPlaceholders } from "../core/render";
 import { AppError, escapeXml } from "../lib/util";
 import { decodeState, relayTarget } from "../core/cloudflare";
 import { html, messagePage, page, PIGEON, raw } from "../views/layout";
+import { button, card, icon, input, linkButton } from "../views/ui";
 
 export const pub = new Hono<{ Bindings: Env }>();
 
@@ -46,7 +47,7 @@ pub.post("/public/:publication/subscribe", async (c) => {
   const reply = (status: number, ok: boolean, message: string) =>
     wantsJson
       ? c.json(ok ? { ok, message } : { error: { code: ok ? "ok" : "rejected", message } }, status as 200, cors)
-      : c.html(messagePage(ok ? "Almost there" : "Hmm", html`<p>${message}</p>${p.websiteUrl ? html`<p><a href="${p.websiteUrl}">Back to ${p.name}</a></p>` : ""}`), status as 200);
+      : c.html(messagePage(ok ? "Almost there" : "Hmm", html`<p>${message}</p>${p.websiteUrl ? html`<p><a href="${p.websiteUrl}">Back to ${p.name}</a></p>` : ""}`, { brand: p.name }), status as 200);
 
   if (!allowed) return reply(403, false, "This site isn't allowed to post to this form.");
 
@@ -93,7 +94,7 @@ pub.get("/c/:token", async (c) => {
     messagePage(
       "Confirm subscription",
       html`<p>Confirm <strong>${sub.email}</strong>?</p>
-<form method="post"><button class="btn" type="submit">Yes, subscribe me</button></form>`,
+<form method="post">${button("Yes, subscribe me", { variant: "solid" })}</form>`,
     ),
   );
 });
@@ -107,7 +108,8 @@ pub.post("/c/:token", async (c) => {
     messagePage(
       "You're in",
       html`<p>Thanks! You'll get <strong>${r.publication.name}</strong> at ${r.subscriber.email}.</p>
-${back ? html`<p><a class="btn ghost" href="${back}">Back to ${r.publication.name}</a></p>` : ""}`,
+${back ? html`<div>${linkButton(back, html`Back to ${r.publication.name}`)}</div>` : ""}`,
+      { brand: r.publication.name },
     ),
   );
 });
@@ -132,7 +134,7 @@ pub.get("/u/:id/:token", async (c) => {
     messagePage(
       "Unsubscribe",
       html`<p>Stop sending emails to <strong>${sub.email}</strong>?</p>
-<form method="post"><input type="hidden" name="List-Unsubscribe" value="One-Click"><button class="btn" type="submit">Unsubscribe</button></form>`,
+<form method="post"><input type="hidden" name="List-Unsubscribe" value="One-Click">${button("Unsubscribe", { variant: "solid" })}</form>`,
     ),
   );
 });
@@ -151,18 +153,20 @@ pub.post("/u/:id/:token", async (c) => {
 // ---------- public archive ----------
 
 function subscribeForm(p: Publication, base: string, source: string) {
-  return html`<form class="subscribe" data-pigeonflare method="post" action="${base}/public/${p.slug}/subscribe">
-<input type="email" name="email" placeholder="you@example.com" required aria-label="Email address">
+  return html`<form class="pf-subscribe" data-pigeonflare method="post" action="${base}/public/${p.slug}/subscribe">
+${input({ type: "email", name: "email", placeholder: "you@example.com", required: true, "aria-label": "Email address", autocomplete: "email" })}
 <input type="hidden" name="source" value="${source}">
 <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-<button class="btn" type="submit">Subscribe</button></form><p class="small muted" data-pf-message></p>
+${button("Subscribe", { variant: "solid" })}</form><p class="pf-small pf-muted" data-pf-message></p>
 <script src="${base}/embed.js" defer></script>`;
 }
 
 function archiveHeader(p: Publication, base: string) {
-  return html`<header class="top"><div class="wrap"><a class="brand" href="${base}/p/${p.slug}">${PIGEON}<span>${p.name}</span></a><span class="spacer"></span>
-<a class="small" href="${base}/p/${p.slug}/rss.xml">RSS</a></div></header>`;
+  return html`<header class="pf-site-head"><a class="pf-brand" href="${base}/p/${p.slug}">${PIGEON}<span>${p.name}</span></a><span class="pf-spacer"></span>
+${linkButton(`${base}/p/${p.slug}/rss.xml`, "RSS", { variant: "ghost", size: "sm", icon: "rss" })}</header>`;
 }
+
+const fmtDay = (t: number) => new Date(t).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
 pub.get("/p/:publication", async (c) => {
   const ctx = makeCtx(c.env, "public");
@@ -180,19 +184,20 @@ pub.get("/p/:publication", async (c) => {
       title: `${p.name} — archive`,
       description: p.description || `Past issues of ${p.name}`,
       head: raw(`<link rel="alternate" type="application/rss+xml" title="${escapeXml(p.name)}" href="${base}/p/${p.slug}/rss.xml"><link rel="canonical" href="${base}/p/${p.slug}">`),
-      body: html`${archiveHeader(p, base)}<main><div class="wrap narrow">
-<h1>${p.name}</h1>${p.description ? html`<p class="muted">${p.description}</p>` : ""}
-<div class="card" style="margin:18px 0 26px">${subscribeForm(p, base, "archive")}</div>
-<h2>Past issues</h2>
-${
-  issues.length
-    ? html`<div class="card" style="padding:0">${issues.map(
-        (i) => html`<a class="archive-item" href="${base}/p/${p.slug}/${i.slug}"><strong>${i.subject}</strong><br>
-<span class="small muted">${new Date(i.sentAt!).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}${i.preheader ? ` · ${i.preheader}` : ""}</span></a>`,
+      body: html`<div class="pf-site">${archiveHeader(p, base)}<main class="pf-site-main">
+<div class="pf-stack" style="gap:8px"><h1>${p.name}</h1>${p.description ? html`<p class="pf-muted" style="font-size:1rem">${p.description}</p>` : ""}</div>
+${card({ title: "Subscribe", description: "Get every new issue by email. Unsubscribe in one click.", body: subscribeForm(p, base, "archive") })}
+${card({
+  title: "Past issues",
+  flush: true,
+  body: issues.length
+    ? html`<div class="pf-issues">${issues.map(
+        (i) => html`<a class="pf-issue-link" href="${base}/p/${p.slug}/${i.slug}"><strong>${i.subject}</strong>
+<span class="pf-small pf-muted">${fmtDay(i.sentAt!)}${i.preheader ? ` · ${i.preheader}` : ""}</span></a>`,
       )}</div>`
-    : html`<p class="muted">No issues yet. Subscribe to get the first one.</p>`
-}
-</div></main>`,
+    : html`<div style="padding:0 20px 20px"><div data-slot="empty"><div data-slot="empty-media" aria-hidden="true">${icon("inbox", 24)}</div><div data-slot="empty-title">No issues yet</div><div data-slot="empty-description">Subscribe to get the first one.</div></div></div>`,
+})}
+</main></div>`,
     }),
   );
 });
@@ -227,13 +232,13 @@ pub.get("/p/:publication/:slug", async (c) => {
     .from(campaigns)
     .where(and(eq(campaigns.publicationId, p.id), eq(campaigns.slug, c.req.param("slug")), eq(campaigns.status, "sent")))
     .get();
-  if (!issue) return c.html(messagePage("Not found", html`<p>That issue doesn't exist (yet).</p><p><a href="${base}/p/${p.slug}">All issues</a></p>`), 404);
+  if (!issue) return c.html(messagePage("Not found", html`<p>That issue doesn't exist (yet).</p><p><a href="${base}/p/${p.slug}">All issues</a></p>`, { brand: p.name }), 404);
 
   // Full-document HTML campaigns are shown in a sandboxed frame; Markdown/HTML bodies render inline.
   const isFullDoc = /<html[\s>]/i.test(issue.html);
   const content = isFullDoc
-    ? html`<iframe class="preview" sandbox="" srcdoc="${fillPlaceholders(renderCampaignDocument(p, issue), { unsubscribeUrl: "#", archiveUrl: "#" })}"></iframe>`
-    : html`<article class="issue">${raw(issue.html)}</article>`;
+    ? html`<iframe class="pf-preview" sandbox="" srcdoc="${fillPlaceholders(renderCampaignDocument(p, issue), { unsubscribeUrl: "#", archiveUrl: "#" })}"></iframe>`
+    : html`<article data-slot="card" class="pf-issue" data-us-scheme="light">${raw(issue.html)}</article>`;
   const firstImg = issue.html.match(/<img [^>]*src="([^"]+)"/)?.[1];
   const url = `${base}/p/${p.slug}/${issue.slug}`;
   const desc = issue.preheader || `An issue of ${p.name}`;
@@ -245,12 +250,12 @@ pub.get("/p/:publication/:slug", async (c) => {
       title: `${issue.subject} — ${p.name}`,
       description: desc,
       head,
-      body: html`${archiveHeader(p, base)}<main><div class="wrap narrow">
-<p class="small muted"><a href="${base}/p/${p.slug}">← All issues</a> · ${new Date(issue.sentAt!).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</p>
-<h1>${issue.subject}</h1>${issue.preheader ? html`<p class="muted">${issue.preheader}</p>` : ""}
-<div style="margin-top:18px">${content}</div>
-<div class="card" style="margin-top:26px"><p style="margin:0 0 10px"><strong>Get the next issue of ${p.name}</strong></p>${subscribeForm(p, base, `archive:${issue.slug}`)}</div>
-</div></main>`,
+      body: html`<div class="pf-site">${archiveHeader(p, base)}<main class="pf-site-main">
+<div class="pf-stack" style="gap:8px"><a class="pf-back" href="${base}/p/${p.slug}">${icon("arrowLeft", 14)}All issues · ${fmtDay(issue.sentAt!)}</a>
+<h1>${issue.subject}</h1>${issue.preheader ? html`<p class="pf-muted" style="font-size:1rem">${issue.preheader}</p>` : ""}</div>
+${content}
+${card({ title: html`Get the next issue of ${p.name}`, body: subscribeForm(p, base, `archive:${issue.slug}`) })}
+</main></div>`,
     }),
   );
 });
@@ -309,9 +314,9 @@ pub.get("/oauth/relay", async (c) => {
     messagePage(
       "Finish connecting",
       html`<p>Cloudflare approved the connection. Continue to your Pigeonflare at</p>
-<p class="mono" style="word-break:break-all"><strong>${target.host}</strong></p>
-<p class="small muted">Only continue if that's your own dashboard.</p>
-<p><a class="btn" href="${next}" rel="noreferrer">Continue to ${target.host}</a></p>`,
+<p class="pf-mono" style="word-break:break-all"><strong>${target.host}</strong></p>
+<p class="pf-small pf-muted">Only continue if that's your own dashboard.</p>
+<div>${linkButton(next, html`Continue to ${target.host}`, { variant: "solid", attrs: { rel: "noreferrer" } })}</div>`,
     ),
     200,
     { "referrer-policy": "no-referrer", "cache-control": "no-store" },

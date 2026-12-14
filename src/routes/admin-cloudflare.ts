@@ -26,6 +26,7 @@ import {
 import { listPublications } from "../core/publications";
 import { AppError } from "../lib/util";
 import { html, raw, type Raw } from "../views/layout";
+import { actionButton, alert, badge, button, card, check, input, pageHeader, statusBadge, table } from "../views/ui";
 import type { AdminEnv, C } from "./admin";
 
 const OAUTH_COOKIE = "pf_oauth";
@@ -61,22 +62,23 @@ export function cloudflareRoutes(
         c,
         "Cloudflare",
         "cloudflare",
-        html`<h1>Connect Cloudflare</h1>
-<p class="muted">Pigeonflare works without this. Connecting lets it pick your sending domains, set up bounce handling, sync suppressions and protect the dashboard with Cloudflare Access, all from here.</p>
-<div class="two" style="margin-top:16px">
-<div class="card"><strong>Sign in with Cloudflare</strong>
-${
-  oauthConfigured(ctx)
-    ? html`<p class="small muted">You'll approve exactly what Pigeonflare can do on Cloudflare's consent screen, and can revoke it any time under Profile → Connected Applications.</p>
-<form method="post" action="/admin/cloudflare/connect"><button class="btn" type="submit">Connect with Cloudflare</button></form>`
-    : html`<p class="small muted">OAuth isn't set up on this install. Set <code>CF_OAUTH_CLIENT_ID</code> (see the README), or use an API token.</p>`
-}</div>
-<div class="card"><strong>Or paste an API token</strong>
-<p class="small muted" style="margin:6px 0">Create a token at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com → My Profile → API Tokens</a> with:</p>
-<ul class="small" style="margin:0 0 10px;padding-left:18px">${TOKEN_PERMISSIONS.map((p) => html`<li>${p}</li>`)}</ul>
-<form class="stack" method="post" action="/admin/cloudflare/token"><input name="token" placeholder="API token" autocomplete="off" required>
-<button class="btn ghost" type="submit">Connect with token</button></form>
-<p class="small muted">It's stored encrypted in D1 with a key derived from APP_SECRET.</p></div>
+        html`${pageHeader("Connect Cloudflare", {
+          description: "Pigeonflare works without this. Connecting lets it pick your sending domains, set up bounce handling, sync suppressions and protect the dashboard with Cloudflare Access, all from here.",
+        })}
+<div class="pf-two">
+${card({
+  title: "Sign in with Cloudflare",
+  description: oauthConfigured(ctx)
+    ? "You'll approve exactly what Pigeonflare can do on Cloudflare's consent screen, and can revoke it any time under Profile → Connected Applications."
+    : html`OAuth isn't set up on this install. Set <code>CF_OAUTH_CLIENT_ID</code> (see the README), or use an API token.`,
+  body: oauthConfigured(ctx) ? html`<div>${actionButton("/admin/cloudflare/connect", "Connect with Cloudflare", { variant: "solid", icon: "cloud" })}</div>` : undefined,
+})}
+${card({
+  title: "Or paste an API token",
+  description: html`Create one at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com → My Profile → API Tokens</a>. It's stored encrypted in D1 with a key derived from APP_SECRET.`,
+  body: html`<div class="pf-stack"><ul class="pf-list pf-small">${TOKEN_PERMISSIONS.map((p) => html`<li>${p}</li>`)}</ul>
+<form class="pf-inline" method="post" action="/admin/cloudflare/token">${input({ name: "token", placeholder: "API token", autocomplete: "off", required: true, "aria-label": "API token", class: "pf-mono" })}${button("Connect")}</form></div>`,
+})}
 </div>`,
       );
     }
@@ -88,10 +90,13 @@ ${
         c,
         "Choose account",
         "cloudflare",
-        html`<h1>Which account?</h1><p class="muted">This connection can see several Cloudflare accounts. Pick the one Pigeonflare runs in.</p>
-<form class="stack card" method="post" action="/admin/cloudflare/account" style="max-width:520px;margin-top:14px">
-${accounts.map((a, i) => html`<label class="check"><input type="radio" name="account" value="${a.id}" ${i === 0 ? raw("checked") : ""}> ${a.name} <span class="muted small mono">${a.id}</span></label>`)}
-<button class="btn" type="submit">Use this account</button></form>`,
+        html`${pageHeader("Which account?", { description: "This connection can see several Cloudflare accounts. Pick the one Pigeonflare runs in." })}
+${card({
+  attrs: { style: "max-width:560px" },
+  body: html`<form class="pf-form" method="post" action="/admin/cloudflare/account">${accounts.map((a, i) =>
+    check({ type: "radio", name: "account", value: a.id, checked: i === 0 }, a.name, html`<span class="pf-mono">${a.id}</span>`),
+  )}<div>${button("Use this account", { variant: "solid" })}</div></form>`,
+})}`,
       );
     }
 
@@ -113,57 +118,66 @@ ${accounts.map((a, i) => html`<label class="check"><input type="radio" name="acc
     const pubDomains = [...new Set(pubs.map((p) => domainOf(p.fromEmail)))];
     const host = new URL(c.req.url).hostname;
 
+    const workersDev = host.endsWith(".workers.dev");
     return shell(
       c,
       "Cloudflare",
       "cloudflare",
-      html`<div class="row between"><div><h1>Cloudflare</h1>
-<p class="muted">Connected to <strong>${conn.accountName ?? conn.accountId}</strong> by ${conn.method === "oauth" ? "OAuth" : "API token"} · ${conn.connectedBy.replace("user:", "")} · ${ago(conn.connectedAt)}</p></div>
-<div class="row">${
-        conn.method === "oauth" && oauthConfigured(ctx)
-          ? html`<form method="post" action="/admin/cloudflare/connect"><button class="btn ghost" title="Approve again, for example after the OAuth client's scopes changed">Reconnect</button></form>`
-          : ""
-      }<form method="post" action="/admin/cloudflare/disconnect" onsubmit="return confirm('Disconnect Cloudflare? Pigeonflare keeps working; these automations stop.')"><button class="btn ghost">Disconnect</button></form></div></div>
-
-<h2>Sending domains</h2>
-<div class="card" style="padding:0">
-<table class="list" style="border:0"><tr><th>Domain</th><th>Status</th><th>Used by</th><th>Bounce &amp; complaint events</th></tr>
-${domains.map((d) => {
-  const users = pubs.filter((p) => domainOf(p.fromEmail) === d.name);
-  const sub = subs.get(d.name);
-  return html`<tr><td class="mono">${d.name}</td><td><span class="pill ${d.enabled ? "active" : "pending"}">${d.enabled ? "ready" : "not enabled"}</span></td>
-<td class="small">${users.map((u) => u.name).join(", ") || html`<span class="muted">—</span>`}</td>
+      html`${pageHeader("Cloudflare", {
+        description: html`Connected to <strong>${conn.accountName ?? conn.accountId}</strong> by ${conn.method === "oauth" ? "OAuth" : "API token"} · ${conn.connectedBy.replace("user:", "")} · ${ago(conn.connectedAt)}`,
+        actions: html`${
+          conn.method === "oauth" && oauthConfigured(ctx)
+            ? actionButton("/admin/cloudflare/connect", "Reconnect", { icon: "refresh", attrs: { title: "Approve again, for example after the OAuth client's scopes changed" } })
+            : ""
+        }${actionButton("/admin/cloudflare/disconnect", "Disconnect", { variant: "ghost", confirm: "Disconnect Cloudflare? Pigeonflare keeps working; these automations stop." })}`,
+      })}
+${pubDomains.filter((d) => !domains.some((x) => x.name === d)).map((d) =>
+  alert("destructive", "Sends from it will fail until it's onboarded in this account.", html`${d} is used as a from-address but isn't an onboarded sending domain`),
+)}
+${subsError ? alert("destructive", html`Give the connection Queues access, or run: <code>${bounceCommand(ctx, "<ZONE_ID>", "<domain>")}</code>`, html`Couldn't read event subscriptions (${subsError})`) : ""}
+${card({
+  title: "Sending domains",
+  description: html`Checked ${ago(fetchedAt)}. Bounce and complaint events go to the <code>${EVENTS_QUEUE(ctx)}</code> queue, which marks those subscribers.`,
+  action: actionButton("/admin/cloudflare/domains/refresh", "Refresh", { variant: "ghost", size: "sm", icon: "refresh" }),
+  flush: true,
+  body: html`${table(
+    ["Domain", "Status", "Used by", "Bounce & complaint events"],
+    domains.map((d) => {
+      const users = pubs.filter((p) => domainOf(p.fromEmail) === d.name);
+      const sub = subs.get(d.name);
+      return html`<tr><td class="pf-mono">${d.name}</td><td>${statusBadge(d.enabled ? "ready" : "not enabled")}</td>
+<td class="pf-small">${users.map((u) => u.name).join(", ") || html`<span class="pf-muted">—</span>`}</td>
 <td>${
-    sub
-      ? html`<span class="pill active">connected</span>`
-      : d.enabled
-        ? html`<form method="post" action="/admin/cloudflare/bounces"><input type="hidden" name="domain" value="${d.name}"><button class="btn ghost" type="submit">Connect events</button></form>`
-        : html`<span class="muted small">—</span>`
-  }</td></tr>`;
+        sub
+          ? statusBadge("connected")
+          : d.enabled
+            ? actionButton("/admin/cloudflare/bounces", "Connect events", { size: "sm", hidden: { domain: d.name } })
+            : html`<span class="pf-muted">—</span>`
+      }</td></tr>`;
+    }),
+    html`No onboarded sending domains. Add one in <a href="https://dash.cloudflare.com/?to=/:account/email-service/sending" target="_blank" rel="noopener">Email Service → Email Sending</a>, then refresh.`,
+  )}${errors.length ? html`<p class="pf-small pf-muted" style="padding:12px 20px">Some zones couldn't be read: ${errors.join("; ")}</p>` : ""}`,
 })}
-${domains.length === 0 ? html`<tr><td colspan="4" class="muted">No onboarded sending domains. Add one in <a href="https://dash.cloudflare.com/?to=/:account/email-service/sending" target="_blank" rel="noopener">Email Service → Email Sending</a>, then refresh.</td></tr>` : ""}
-</table></div>
-<div class="row" style="margin-top:10px"><form method="post" action="/admin/cloudflare/domains/refresh"><button class="btn ghost">Refresh</button></form>
-<span class="small muted">Checked ${ago(fetchedAt)}. Events go to the <code>${EVENTS_QUEUE(ctx)}</code> queue, which marks bounced and complained subscribers.</span></div>
-${pubDomains.filter((d) => !domains.some((x) => x.name === d)).map((d) => html`<div class="notice bad" style="margin-top:10px"><strong>${d}</strong> is used as a from-address but isn't an onboarded sending domain in this account. Sends from it will fail.</div>`)}
-${errors.length ? html`<p class="small muted">Some zones couldn't be read: ${errors.join("; ")}</p>` : ""}
-${subsError ? html`<div class="notice bad" style="margin-top:10px">Couldn't read event subscriptions (${subsError}). Give the connection Queues access, or run: <code>${bounceCommand(ctx, "<ZONE_ID>", "<domain>")}</code></div>` : ""}
-
-<h2>Suppression sync</h2>
-<div class="card"><p style="margin-top:0">Unsubscribes are added to Cloudflare's suppression list, so no other tool on this account can email those people either. Every hour, Cloudflare's own bounce, complaint and manual suppressions are pulled into Pigeonflare.</p>
-<p class="small muted">Last pull: ${sync ? html`${ago(sync.at)} · ${sync.checked} entries checked, ${sync.added} new, ${sync.statusChanged} subscribers marked` : "not yet"}.</p>
-<form method="post" action="/admin/cloudflare/suppressions/sync"><button class="btn ghost">Sync now</button></form></div>
-
-<h2>Dashboard sign-in</h2>
-<div class="card">${
-        access
-          ? html`<p style="margin-top:0"><span class="pill active">Cloudflare Access is on</span> for <code>${access.hostname}/admin</code> via <code>${access.teamDomain}</code>.</p>
-<p class="small muted">Only ${adminEmails(ctx).join(", ")} can get past Access. Emailed codes still work as a fallback, for example on the workers.dev address. Edit the policy in Zero Trust → Access → Applications.</p>`
-          : html`<p style="margin-top:0">Protect <code>${host}/admin</code> with Cloudflare Access instead of emailed codes. Pigeonflare creates an Access application and a policy allowing ${adminEmails(ctx).join(", ")}.</p>
-${host.endsWith(".workers.dev") ? html`<p class="notice">Access needs a custom domain. Add one to the Worker (Settings → Domains &amp; Routes), then open the dashboard there.</p>` : ""}
-<form method="post" action="/admin/cloudflare/access"><button class="btn" ${host.endsWith(".workers.dev") ? raw("disabled") : ""}>Set up Cloudflare Access</button></form>`
-      }</div>
-<p class="small muted" style="margin-top:20px">Callback for OAuth clients: <code>${origin}/admin/cloudflare/callback</code></p>`,
+<div class="pf-two">
+${card({
+  title: "Suppression sync",
+  description: "Unsubscribes are added to Cloudflare's suppression list, so no other tool on this account can email those people either. Every hour, Cloudflare's own bounce, complaint and manual suppressions are pulled into Pigeonflare.",
+  body: html`<div class="pf-stack"><p class="pf-small pf-muted">Last pull: ${sync ? html`${ago(sync.at)} · ${sync.checked} entries checked, ${sync.added} new, ${sync.statusChanged} subscribers marked` : "not yet"}.</p>
+<div>${actionButton("/admin/cloudflare/suppressions/sync", "Sync now", { icon: "refresh" })}</div></div>`,
+})}
+${card({
+  title: "Dashboard sign-in",
+  action: access ? badge("Access on", "success") : badge("Emailed codes", "outline"),
+  description: access
+    ? html`Cloudflare Access protects <code>${access.hostname}/admin</code> via <code>${access.teamDomain}</code>. Only ${adminEmails(ctx).join(", ")} can get past it.`
+    : html`Protect <code>${host}/admin</code> with Cloudflare Access instead of emailed codes. Pigeonflare creates an Access application and a policy allowing ${adminEmails(ctx).join(", ")}.`,
+  body: access
+    ? html`<p class="pf-small pf-muted">Emailed codes still work as a fallback, for example on the workers.dev address. Edit the policy in Zero Trust → Access → Applications.</p>`
+    : html`<div class="pf-stack">${workersDev ? alert("info", "Add one to the Worker (Settings → Domains & Routes), then open the dashboard there.", "Access needs a custom domain") : ""}
+<div>${actionButton("/admin/cloudflare/access", "Set up Cloudflare Access", { variant: "solid", icon: "shield", attrs: { disabled: workersDev } })}</div></div>`,
+})}
+</div>
+<p class="pf-small pf-muted">Callback for OAuth clients: <code>${origin}/admin/cloudflare/callback</code></p>`,
     );
   });
 

@@ -6,6 +6,7 @@
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "deploy": "wrangler deploy",
     "db:generate": "drizzle-kit generate && node scripts/embed-migrations.mjs",
+    "css": "node scripts/build-css.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "typecheck": "tsc -p .",
     "test": "vitest run",
@@ -20,6 +21,8 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261210.1",
+    "@ui-sdk/core": "^0.1.0-beta.25",
+    "@uispace/theme": "^0.1.0",
     "@vitest/runner": "~4.1.0",
     "@vitest/snapshot": "~4.1.0",
     "drizzle-kit": "^0.31.11",

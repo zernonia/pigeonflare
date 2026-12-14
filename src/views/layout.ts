@@ -1,4 +1,8 @@
 import { escapeHtml } from "../lib/util";
+import { UISPACE_CSS_HASH } from "./uispace.gen";
+
+/** Where the flattened @uispace/theme is served (immutable; the hash changes with the theme). */
+export const UISPACE_CSS_PATH = `/assets/ui.${UISPACE_CSS_HASH}.css`;
 
 /** Tagged template that escapes interpolations unless they are `raw()` values. */
 export class Raw {
@@ -34,59 +38,123 @@ export const PIGEON = raw(`<svg class="pigeon" viewBox="0 0 64 64" width="28" he
 <path d="M24 53l-2 6M32 54l1 6" stroke="#f08c00" stroke-width="2.4" stroke-linecap="round"/>
 </svg>`);
 
-const CSS = `
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1f2328;--muted:#667085;--line:#e7e5e0;--brand:#e8590c;--brand-tint:#fff1e6;--ok:#2b8a3e;--ok-tint:#ebfbee;--warn:#b54708;--warn-tint:#fffaeb;--bad:#c92a2a;--bad-tint:#fff5f5;--radius:12px;
-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
-*{box-sizing:border-box}body{margin:0;line-height:1.5}a{color:var(--brand)}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}.narrow{max-width:680px}
-header.top{background:var(--card);border-bottom:1px solid var(--line)}
-header.top .wrap{display:flex;align-items:center;gap:18px;height:60px}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;color:var(--ink);font-size:17px}
-nav.tabs{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
-nav.tabs a{padding:7px 12px;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:500;font-size:14px}
-nav.tabs a:hover{background:#f2f1ee;color:var(--ink)}
-nav.tabs a.on{background:var(--brand-tint);color:var(--brand)}
-.spacer{flex:1}.muted{color:var(--muted)}.small{font-size:13px}
-main{padding:28px 0 60px}
-h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}h2{font-size:18px;margin:28px 0 12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.stat .n{font-size:28px;font-weight:700;letter-spacing:-.02em}.stat .l{color:var(--muted);font-size:13px}
-table.list{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-table.list th,table.list td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
-table.list th{background:#faf9f7;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-table.list tr:last-child td{border-bottom:0}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#f2f1ee;color:var(--muted)}
-.pill.active,.pill.sent{background:var(--ok-tint);color:var(--ok)}
-.pill.pending,.pill.scheduled,.pill.sending,.pill.queued{background:var(--warn-tint);color:var(--warn)}
-.pill.bounced,.pill.complained,.pill.failed,.pill.paused,.pill.cancelled{background:var(--bad-tint);color:var(--bad)}
-.pill.draft{background:#eef2ff;color:#4338ca}
-form.stack{display:grid;gap:14px}label{display:grid;gap:5px;font-weight:600;font-size:14px}
-label .hint{font-weight:400;color:var(--muted);font-size:13px}
-input[type=text],input[type=email],input[type=url],input[type=datetime-local],input[type=search],input:not([type]),textarea,select{width:100%;font:inherit;font-weight:400;padding:9px 11px;border:1px solid #d6d3cc;border-radius:9px;background:#fff;color:var(--ink)}
-textarea{min-height:320px;font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55}
-input:focus,textarea:focus,select:focus{outline:2px solid #ffc9a3;border-color:var(--brand)}
-.check{display:flex;gap:8px;align-items:flex-start;font-weight:500}
-.btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;font-size:14px;padding:9px 15px;border-radius:9px;border:1px solid transparent;background:var(--brand);color:#fff;cursor:pointer;text-decoration:none}
-.btn:hover{filter:brightness(.95)}.btn.ghost{background:#fff;color:var(--ink);border-color:#d6d3cc}
-.btn.danger{background:var(--bad-tint);color:var(--bad)}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
-.notice{padding:12px 14px;border-radius:10px;background:var(--brand-tint);color:#7a3410;margin:0 0 16px}
-.notice.ok{background:var(--ok-tint);color:var(--ok)}.notice.bad{background:var(--bad-tint);color:var(--bad)}
-code,.mono{font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-.keybox{font-family:SFMono-Regular,Menlo,monospace;background:#1f2328;color:#fff;padding:12px 14px;border-radius:9px;word-break:break-all}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:860px){.two{grid-template-columns:1fr}}
-iframe.preview{width:100%;height:640px;border:1px solid var(--line);border-radius:var(--radius);background:#f6f5f2}
-.bars{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:8px}
-.bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
-.bars .b i{display:block;width:100%;background:#ffd8bf;border-radius:5px 5px 2px 2px;min-height:2px}
-.archive-item{display:block;padding:16px 18px;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--line)}
-.archive-item:hover{background:#faf9f7}.archive-item:last-child{border-bottom:0}
-.subscribe{display:flex;gap:8px;flex-wrap:wrap}.subscribe input[type=email]{flex:1;min-width:200px}
+// Pigeonflare's own layer on top of @uispace/theme: brand colour, page layout, and the few parts
+// the theme has no component for. Plain (unlayered) CSS, so it wins over the theme's layers.
+const APP_CSS = `
+:where(:root,[data-us-scheme]){
+--ui-primary:light-dark(oklch(0.56 0.19 41),oklch(0.72 0.16 52));
+--ui-primary-foreground:light-dark(oklch(0.99 0.01 60),oklch(0.2 0.05 45));
+--ui-ring:light-dark(oklch(0.56 0.19 41 / 0.22),oklch(0.72 0.16 52 / 0.32));
+--ui-ring-border:light-dark(oklch(0.56 0.19 41 / 0.7),oklch(0.72 0.16 52 / 0.8));
+--pf-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ui-background);color:var(--ui-foreground);font-family:var(--ui-font-sans);font-size:var(--ui-font-size);line-height:var(--ui-line-height);-webkit-font-smoothing:antialiased}
+a:not([data-slot]){color:var(--us-primary-ink);text-underline-offset:3px}
+a:not([data-slot]):hover{text-decoration-thickness:2px}
+a[data-slot="button"]{text-decoration:none}
+h1{font-size:1.625rem;line-height:1.2;letter-spacing:-.02em;margin:0;font-weight:650}
+h2{font-size:1rem;margin:0;font-weight:600}
+p{margin:0}
+code,.pf-mono{font-family:var(--pf-mono);font-size:.8125rem}
+:not(pre)>code{padding:1px 5px;border-radius:6px;background:var(--ui-muted)}
+pre{margin:0}
+.pf-muted{color:var(--ui-muted-foreground)}.pf-small{font-size:.8125rem}
+.pf-stack{display:grid;gap:16px}.pf-stack-lg{display:grid;gap:28px}
+.pf-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pf-row>form{display:contents}
+.pf-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.pf-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media(max-width:900px){.pf-two,.pf-split{grid-template-columns:1fr}}
+.pf-stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.pf-stats [data-slot="stat-card"]{width:100%;padding-bottom:16px}
+.pf-stat-label{text-transform:capitalize}
+/* app shell: the uispace sidebar, full height, beside the page */
+.pf-app{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:100dvh}
+.pf-app>[data-slot="sidebar"]{position:sticky;top:12px;margin:12px 0 12px 12px;height:calc(100dvh - 24px);grid-template-rows:auto auto 1fr auto}
+.pf-app [data-slot="sidebar-brand"] svg{flex:none}
+.pf-app [data-slot="sidebar-brand"] b{font-weight:650}
+.pf-app [data-slot="sidebar-link"]{text-decoration:none}
+.pf-app [data-slot="sidebar-link"][aria-current="page"]{background:var(--us-selected-bg)}
+.pf-app [data-slot="sidebar-link"][aria-current="page"] [data-slot="sidebar-icon"]{color:var(--us-primary-ink)}
+.pf-pub{padding:0 12px 8px}.pf-pub [data-slot="native-select"]{width:100%}
+.pf-pub-name{display:block;padding:7px 10px;border-radius:var(--ui-radius);background:var(--ui-muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-side-foot{display:grid;gap:8px;padding:12px;border-top:1px solid var(--ui-border)}
+.pf-side-foot .pf-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-side-foot [data-slot="button"]{width:100%;justify-content:flex-start}
+.pf-main{padding:32px 36px 72px;max-width:1160px;width:100%}
+.pf-main>.pf-stack-lg>[data-slot="alert"]{margin-bottom:-8px}
+@media(max-width:860px){
+.pf-app{grid-template-columns:1fr}
+.pf-app>[data-slot="sidebar"]{position:static;width:auto;height:auto;margin:10px;grid-template-rows:auto}
+.pf-app [data-slot="sidebar-nav"]{display:flex;gap:2px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.pf-app [data-slot="sidebar-group"]{display:contents}
+.pf-app [data-slot="sidebar-nav"] ul{display:flex;gap:2px}
+.pf-app [data-slot="sidebar-label"]{display:none}
+.pf-side-foot{grid-template-columns:1fr auto;align-items:center}.pf-side-foot [data-slot="button"]{width:auto}
+.pf-main{padding:18px 16px 56px}}
+/* page header */
+.pf-page-head{display:grid;gap:10px}
+.pf-page-row{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.pf-page-title{display:grid;gap:6px;min-width:0}
+.pf-actions{display:flex;gap:8px;flex-wrap:wrap}.pf-actions>form{display:contents}
+a.pf-back,.pf-back{display:inline-flex;align-items:center;gap:6px;width:fit-content;color:var(--ui-muted-foreground);text-decoration:none;font-size:.8125rem}
+a.pf-back:hover{color:var(--ui-foreground)}
+/* cards and tables */
+[data-slot="card"]{gap:16px}
+[data-slot="card-title"]{font-size:.9375rem;font-weight:600;margin:0}
+[data-slot="card-description"]{color:var(--ui-muted-foreground);margin:0}
+[data-slot="card"][data-flush]{padding:0;gap:0;overflow:hidden}
+[data-slot="card"][data-flush]>[data-slot="card-header"]{padding:20px 20px 14px}
+[data-slot="card"][data-flush] [data-slot="table"]{border:0;border-radius:0;box-shadow:none;background:transparent}
+.pf-table{overflow-x:auto}
+[data-slot="table"] td{vertical-align:middle}
+[data-slot="table"] td a:not([data-slot]){color:var(--ui-foreground);font-weight:500;text-decoration:none}
+[data-slot="table"] td a:not([data-slot]):hover{color:var(--us-primary-ink);text-decoration:underline}
+.pf-num{text-align:end;font-variant-numeric:tabular-nums}
+/* forms */
+.pf-form{display:grid;gap:16px}
+.pf-form [data-slot="input"],.pf-form [data-slot="textarea"],.pf-form [data-slot="native-select"]{width:100%}
+[data-slot="input"],[data-slot="textarea"]{font:inherit;color:var(--ui-foreground)}
+[data-slot="input"]{height:2.25rem;padding:0 12px;border:1px solid var(--ui-input)}
+[data-slot="input"][type="file"]{height:auto;padding:7px 10px}
+[data-slot="textarea"]{padding:10px 12px;border:1px solid var(--ui-input);min-height:84px;resize:vertical}
+[data-slot="textarea"].pf-editor{min-height:340px;font-family:var(--pf-mono);font-size:.8125rem;line-height:1.6}
+:is([data-slot="input"],[data-slot="textarea"],[data-slot="native-select-field"]):focus-visible{outline:none;border-color:var(--ui-ring-border);box-shadow:0 0 0 3px var(--ui-ring)}
+[data-slot="native-select-field"]{width:100%}
+.pf-check{display:flex;flex-direction:row;gap:10px;align-items:flex-start;cursor:pointer}
+.pf-check>span{display:grid;gap:2px}
+.pf-check input{margin:2px 0 0;width:16px;height:16px;accent-color:var(--ui-primary);flex:none}
+.pf-inline{display:flex;gap:8px;align-items:center}.pf-inline>[data-slot="input"]{flex:1}
+.pf-at{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr);gap:6px;align-items:center}
+details[data-slot="card"]>summary{cursor:pointer;font-weight:600;list-style-position:inside}
+/* bits the theme has no component for */
+.pf-bars{display:flex;align-items:flex-end;gap:6px;height:132px}
+.pf-bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:.6875rem;color:var(--ui-muted-foreground);font-variant-numeric:tabular-nums}
+.pf-bars i{display:block;width:100%;min-height:3px;border-radius:5px 5px 2px 2px;background:color-mix(in oklab,var(--ui-primary) 70%,var(--ui-background))}
+.pf-code{padding:12px 14px;border-radius:var(--ui-radius);background:var(--ui-muted);font-family:var(--pf-mono);font-size:.8125rem;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.pf-secret{padding:14px 16px;border-radius:var(--ui-radius);border:1px dashed var(--ui-input);background:var(--us-raised);font-family:var(--pf-mono);font-size:.875rem;word-break:break-all}
+.pf-list{margin:0;padding-left:18px;display:grid;gap:4px}
+.pf-feed{display:grid}.pf-feed>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--ui-border)}
+.pf-feed>div:first-child{border-top:0}
+iframe.pf-preview{width:100%;height:720px;border:1px solid var(--ui-border);border-radius:calc(var(--ui-radius) + 6px);background:#fff;box-shadow:var(--us-shadow-md)}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
-.center{min-height:80vh;display:grid;place-items:center}
-.issue{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;overflow:hidden}
-.issue img{max-width:100%;height:auto}
+/* public pages: archive, issues, confirm and unsubscribe */
+.pf-site{max-width:720px;margin:0 auto;padding:0 20px}
+.pf-site-head{display:flex;align-items:center;gap:12px;height:64px}
+a.pf-brand,.pf-brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:.9375rem;color:var(--ui-foreground);text-decoration:none}
+.pf-spacer{flex:1}
+.pf-site-main{padding:28px 0 72px;display:grid;gap:28px}
+.pf-subscribe{display:flex;gap:8px;flex-wrap:wrap}.pf-subscribe [data-slot="input"]{flex:1;min-width:200px}
+.pf-issues{display:grid}
+a.pf-issue-link{display:grid;gap:2px;padding:14px 20px;border-top:1px solid var(--ui-border);color:var(--ui-foreground);text-decoration:none}
+.pf-issue-link:first-child{border-top:0}
+.pf-issue-link:hover{background:color-mix(in oklab,var(--ui-primary) 4%,var(--us-raised))}
+.pf-issue{padding:28px;color:var(--ui-foreground);line-height:1.65;font-size:1rem}
+.pf-issue img{max-width:100%;height:auto;border-radius:8px}
+.pf-issue :is(p,ul,ol,blockquote,pre,table){margin:0 0 1em}
+.pf-issue :is(h1,h2,h3){margin:1.4em 0 .5em;line-height:1.25}
+.pf-center{min-height:100dvh;display:grid;place-items:center;padding:24px}
+.pf-center>[data-slot="card"]{width:min(100%,440px)}
+.pf-center .pf-brand{margin-bottom:4px}
 `;
 
 export function page(opts: { title: string; body: Raw; head?: Raw; description?: string; noindex?: boolean }) {
@@ -95,15 +163,16 @@ export function page(opts: { title: string; body: Raw; head?: Raw; description?:
 ${opts.description ? `<meta name="description" content="${escapeHtml(opts.description)}">` : ""}
 ${opts.noindex ? `<meta name="robots" content="noindex">` : ""}
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(PIGEON.value)}">
-<style>${CSS}</style>${opts.head?.value ?? ""}</head><body>${opts.body.value}</body></html>`;
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="${UISPACE_CSS_PATH}"><style>${APP_CSS}</style>${opts.head?.value ?? ""}</head><body>${opts.body.value}</body></html>`;
 }
 
 /** A small centred card, used for confirm / unsubscribe / login pages. */
-export function messagePage(title: string, inner: Raw, opts: { noindex?: boolean } = { noindex: true }) {
+export function messagePage(title: string, inner: Raw, opts: { noindex?: boolean; brand?: string } = {}) {
   return page({
     title,
-    noindex: opts.noindex,
-    body: html`<div class="center"><div class="wrap narrow"><div class="card" style="max-width:460px;margin:0 auto">
-<div class="brand" style="margin-bottom:14px">${PIGEON}<span>${title}</span></div>${inner}</div></div></div>`,
+    noindex: opts.noindex ?? true,
+    body: html`<main class="pf-center"><section data-slot="card"><div class="pf-brand">${PIGEON}<span>${opts.brand ?? "Pigeonflare"}</span></div>
+<header data-slot="card-header"><h1 data-slot="card-title" style="font-size:1.25rem">${title}</h1></header><div data-slot="card-content" class="pf-stack">${inner}</div></section></main>`,
   });
 }

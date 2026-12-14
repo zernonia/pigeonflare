@@ -17,6 +17,24 @@ describe("rendering", () => {
   });
 });
 
+describe("uispace theme", () => {
+  it("serves the flattened theme that every page links to, cached by hash", async () => {
+    const { UISPACE_CSS_PATH } = await import("../src/views/layout");
+    const page = await (await fetchWorker("/")).text();
+    expect(page).toContain(`<link rel="stylesheet" href="${UISPACE_CSS_PATH}">`);
+    const css = await fetchWorker(UISPACE_CSS_PATH);
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    expect(css.headers.get("cache-control")).toContain("immutable");
+    const text = await css.text();
+    expect(text).toContain('[data-slot="button"]');
+    expect(text).not.toContain("@import");
+    const old = await fetchWorker("/assets/ui.0000000000.css");
+    expect(old.status).toBe(200);
+    expect(old.headers.get("cache-control")).not.toContain("immutable");
+  });
+});
+
 describe("public archive", () => {
   it("lists sent issues, renders an issue with OG tags, and serves RSS + sitemap", async () => {
     const { ctx, pub } = await setupPublication();
@@ -78,7 +96,9 @@ describe("admin sign-in", () => {
 
     const dash = await fetchWorker("/admin", { headers: { cookie } });
     expect(dash.status).toBe(200);
-    expect(await dash.text()).toContain("New confirmed subscribers by week");
+    const body = await dash.text();
+    expect(body).toContain("New confirmed subscribers");
+    expect(body).toMatch(/data-slot="sidebar-link" href="\/admin" aria-current="page"/);
 
     for (const path of ["/admin/subscribers", "/admin/campaigns", "/admin/campaigns/new", "/admin/keys", "/admin/settings"]) {
       expect((await fetchWorker(path, { headers: { cookie } })).status, path).toBe(200);

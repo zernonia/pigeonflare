@@ -37,6 +37,25 @@ import {
 } from "../core/subscribers";
 import { AppError } from "../lib/util";
 import { html, messagePage, page, PIGEON, raw, type Raw } from "../views/layout";
+import {
+  actionButton,
+  alert,
+  button,
+  card,
+  check,
+  empty,
+  field,
+  icon,
+  input,
+  linkButton,
+  pageHeader,
+  select,
+  stat,
+  statusBadge,
+  table,
+  textarea,
+  type IconName,
+} from "../views/ui";
 
 export type AdminEnv = { Bindings: Env; Variables: { ctx: Ctx; email: string; pubs: Publication[]; pub: Publication | null } };
 export type C = Context<AdminEnv>;
@@ -49,7 +68,7 @@ const fmtDate = (t: number | null | undefined) =>
 function flash(c: C) {
   const ok = c.req.query("ok");
   const err = c.req.query("err");
-  return html`${ok ? html`<div class="notice ok">${ok}</div>` : ""}${err ? html`<div class="notice bad">${err}</div>` : ""}`;
+  return html`${ok ? alert("success", ok) : ""}${err ? alert("destructive", err) : ""}`;
 }
 
 const back = (c: C, path: string, msg: { ok?: string; err?: string }) => {
@@ -57,27 +76,45 @@ const back = (c: C, path: string, msg: { ok?: string; err?: string }) => {
   return c.redirect(`/admin${path}${path.includes("?") ? "&" : "?"}${q}`, 303);
 };
 
+const NAV: { href: string; label: string; key: string; icon: IconName }[] = [
+  { href: "", label: "Overview", key: "home", icon: "home" },
+  { href: "/subscribers", label: "Subscribers", key: "subs", icon: "users" },
+  { href: "/campaigns", label: "Campaigns", key: "campaigns", icon: "send" },
+];
+const NAV_SETUP: typeof NAV = [
+  { href: "/keys", label: "API keys", key: "keys", icon: "key" },
+  { href: "/cloudflare", label: "Cloudflare", key: "cloudflare", icon: "cloud" },
+  { href: "/settings", label: "Settings", key: "settings", icon: "settings" },
+];
+
 function shell(c: C, title: string, active: string, body: Raw) {
   const pubs = c.get("pubs");
   const current = c.get("pub");
-  const tab = (href: string, label: string, key: string) => html`<a href="/admin${href}" class="${active === key ? "on" : ""}">${label}</a>`;
+  const link = (n: (typeof NAV)[number]) =>
+    html`<li data-slot="sidebar-item"><a data-slot="sidebar-link" href="/admin${n.href}"${active === n.key ? raw(' aria-current="page" data-active') : ""}><span data-slot="sidebar-icon">${icon(n.icon)}</span><span data-slot="sidebar-text">${n.label}</span></a></li>`;
   return c.html(
     page({
       title: `${title} · Pigeonflare`,
       noindex: true,
-      body: html`<header class="top"><div class="wrap">
-<a class="brand" href="/admin">${PIGEON}<span>Pigeonflare</span></a>
-<nav class="tabs">${tab("", "Overview", "home")}${tab("/subscribers", "Subscribers", "subs")}${tab("/campaigns", "Campaigns", "campaigns")}${tab("/keys", "API keys", "keys")}${tab("/cloudflare", "Cloudflare", "cloudflare")}${tab("/settings", "Settings", "settings")}</nav>
-<span class="spacer"></span>
-${
-  pubs.length > 1
-    ? html`<form method="post" action="/admin/switch" class="row"><select name="pub" onchange="this.form.submit()" aria-label="Publication">${pubs.map(
-        (p) => html`<option value="${p.id}" ${p.id === current?.id ? raw("selected") : ""}>${p.name}</option>`,
-      )}</select></form>`
-    : ""
-}
-<form method="post" action="/admin/logout"><button class="btn ghost" type="submit">Sign out</button></form>
-</div></header><main><div class="wrap">${flash(c)}${body}</div></main>`,
+      body: html`<div class="pf-app"><aside data-slot="sidebar">
+<div data-slot="sidebar-head"><a data-slot="sidebar-brand" class="pf-brand" href="/admin">${PIGEON}<b>Pigeonflare</b></a></div>
+<div class="pf-pub">${
+        pubs.length > 1
+          ? html`<form method="post" action="/admin/switch">${select(
+              { name: "pub", onchange: "this.form.submit()", "aria-label": "Newsletter" },
+              pubs.map((p) => ({ value: p.id, label: p.name, selected: p.id === current?.id })),
+            )}<noscript>${button("Switch", { size: "sm" })}</noscript></form>`
+          : current
+            ? html`<span class="pf-pub-name" title="${current.name}">${current.name}</span>`
+            : ""
+      }</div>
+<nav data-slot="sidebar-nav" aria-label="Main">
+<div data-slot="sidebar-group"><p data-slot="sidebar-label">Newsletter</p><ul>${NAV.map(link)}</ul></div>
+<div data-slot="sidebar-group"><p data-slot="sidebar-label">Setup</p><ul>${NAV_SETUP.map(link)}</ul></div>
+</nav>
+<div class="pf-side-foot"><span class="pf-who pf-small pf-muted" title="${c.get("email")}">${c.get("email")}</span>
+<form method="post" action="/admin/logout">${button("Sign out", { variant: "ghost", size: "sm", icon: "logout" })}</form></div>
+</aside><main class="pf-main"><div class="pf-stack-lg">${flash(c)}${body}</div></main></div>`,
     }),
   );
 }
@@ -92,18 +129,22 @@ admin.get("/login", async (c) => {
   const sent = c.req.query("sent");
   const email = c.req.query("email") ?? "";
   const err = c.req.query("err");
+  const signInWithAccess =
+    access && !onAccessHost
+      ? html`<p class="pf-small pf-muted">Or <a href="https://${access.hostname}/admin">sign in with Cloudflare Access</a> on ${access.hostname}.</p>`
+      : "";
   return c.html(
     messagePage(
       "Sign in",
       sent
-        ? html`<p>If <strong>${email}</strong> is an admin address, a 6-digit code is on its way.</p>
-${err ? html`<div class="notice bad">${err}</div>` : ""}
-<form class="stack" method="post" action="/admin/login/verify"><input type="hidden" name="email" value="${email}">
-<label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus></label>
-<button class="btn" type="submit">Sign in</button></form><p class="small"><a href="/admin/login">Use another address</a></p>`
-        : html`${err ? html`<div class="notice bad">${err}</div>` : ""}<form class="stack" method="post" action="/admin/login">
-<label>Email<input type="email" name="email" required autofocus></label><button class="btn" type="submit">Email me a code</button></form>
-${access && !onAccessHost ? html`<p class="small" style="margin-top:14px"><a href="https://${access.hostname}/admin">Sign in with Cloudflare Access</a> on ${access.hostname}</p>` : ""}`,
+        ? html`<p class="pf-muted">If <strong>${email}</strong> is an admin address, a 6-digit code is on its way.</p>
+${err ? alert("destructive", err) : ""}
+<form class="pf-form" method="post" action="/admin/login/verify"><input type="hidden" name="email" value="${email}">
+${field("Code", input({ name: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", required: true, autofocus: true, class: "pf-mono" }))}
+${button("Sign in", { variant: "solid" })}</form><p class="pf-small"><a href="/admin/login">Use another address</a></p>`
+        : html`${err ? alert("destructive", err) : ""}<form class="pf-form" method="post" action="/admin/login">
+${field("Email", input({ type: "email", name: "email", required: true, autofocus: true, autocomplete: "email" }))}${button("Email me a code", { variant: "solid", icon: "mail" })}</form>
+${signInWithAccess}`,
     ),
   );
 });
@@ -200,29 +241,45 @@ admin.get("/", async (c) => {
     c,
     "Overview",
     "home",
-    html`<div class="row between"><div><h1>${p.name}</h1><p class="muted">Archive: <a href="${base}/p/${p.slug}">${base}/p/${p.slug}</a></p></div>
-<a class="btn" href="/admin/campaigns/new">New campaign</a></div>
-<div class="grid" style="margin-top:14px">
-${(["active", "pending", "unsubscribed", "bounced", "complained"] as const).map(
-  (k) => html`<div class="card stat"><div class="n">${s.byStatus[k] ?? 0}</div><div class="l">${k}</div></div>`,
-)}</div>
-<div class="two" style="margin-top:18px">
-<div class="card"><strong>New confirmed subscribers by week</strong>
-<div class="bars">${s.growthByWeek.map(
-      (w) => html`<div class="b" title="${w.weekStart}: +${w.confirmed} / -${w.lost}"><span>${w.confirmed || ""}</span><i style="height:${Math.round((w.confirmed / max) * 90)}px"></i></div>`,
-    )}</div><p class="small muted" style="margin:8px 0 0">Last 12 weeks, Monday to Sunday (UTC).</p></div>
-<div class="card"><strong>Recent campaigns</strong>
-${
-  recent.length
-    ? html`<table class="list" style="border:0;margin-top:8px">${recent.map(
-        (r) => html`<tr><td><a href="/admin/campaigns/${r.id}">${r.subject}</a></td><td><span class="pill ${r.status}">${r.status}</span></td></tr>`,
-      )}</table>`
-    : html`<p class="muted">None yet.</p>`
-}</div></div>
-<h2>Activity</h2>
-<table class="list"><tr><th>When</th><th>Who</th><th>What</th></tr>${activity.map(
-      (a) => html`<tr><td class="small">${fmtDate(a.at)}</td><td class="small mono">${a.actor}</td><td class="small">${a.action} <span class="muted">${a.target ?? ""}</span></td></tr>`,
-    )}</table>`,
+    html`${pageHeader(p.name, {
+      description: html`Archive: <a href="${base}/p/${p.slug}">${base.replace(/^https?:\/\//, "")}/p/${p.slug}</a>`,
+      actions: linkButton("/admin/campaigns/new", "New campaign", { variant: "solid", icon: "plus" }),
+    })}
+<div class="pf-stats">${(["active", "pending", "unsubscribed", "bounced", "complained"] as const).map((k) =>
+      stat(html`<span class="pf-stat-label">${k}</span>`, (s.byStatus[k] ?? 0).toLocaleString("en"), k === "active" ? "good" : undefined),
+    )}</div>
+<div class="pf-two">
+${card({
+  title: "New confirmed subscribers",
+  description: "Last 12 weeks, Monday to Sunday (UTC).",
+  body: html`<div class="pf-bars" role="img" aria-label="Confirmed subscribers per week">${s.growthByWeek.map(
+    (w) => html`<div class="b" title="${w.weekStart}: +${w.confirmed} / -${w.lost}"><span>${w.confirmed || ""}</span><i style="height:${Math.round((w.confirmed / max) * 100)}px"></i></div>`,
+  )}</div>`,
+})}
+${card({
+  title: "Recent campaigns",
+  action: linkButton("/admin/campaigns", "All", { variant: "ghost", size: "sm" }),
+  flush: true,
+  body: recent.length
+    ? table(
+        ["Subject", "Status"],
+        recent.map((r) => html`<tr><td><a href="/admin/campaigns/${r.id}">${r.subject}</a></td><td>${statusBadge(r.status)}</td></tr>`),
+      )
+    : html`<div style="padding:0 20px 20px">${empty({ icon: "send", title: "No campaigns yet", body: "Write one, send yourself a test, then schedule it." })}</div>`,
+})}
+</div>
+${card({
+  title: "Activity",
+  description: "Who changed what, from the dashboard, the API and the MCP server.",
+  flush: true,
+  body: table(
+    ["When", "Who", "What"],
+    activity.map(
+      (a) => html`<tr><td class="pf-small pf-muted" style="white-space:nowrap">${fmtDate(a.at)}</td><td class="pf-mono pf-small">${a.actor}</td><td>${a.action} <span class="pf-muted pf-small">${a.target ?? ""}</span></td></tr>`,
+    ),
+    "Nothing yet.",
+  ),
+})}`,
   );
 });
 
@@ -235,33 +292,48 @@ admin.get("/subscribers", async (c) => {
   const q = c.req.query("q") || null;
   const r = await listSubscribers(ctx, p.id, { status, q, cursor: c.req.query("cursor"), limit: 50 });
   const qs = (extra: Record<string, string>) => new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}), ...extra }).toString();
+  const statusOpts = ["active", "pending", "unsubscribed", "bounced", "complained"];
   return shell(
     c,
     "Subscribers",
     "subs",
-    html`<div class="row between"><h1>Subscribers</h1><div class="row"><a class="btn ghost" href="/admin/subscribers/export.csv">Export CSV</a></div></div>
-<form class="row" method="get" style="margin:14px 0"><input type="search" name="q" value="${q ?? ""}" placeholder="Search email" style="max-width:280px">
-<select name="status" style="max-width:180px"><option value="">All statuses</option>${["active", "pending", "unsubscribed", "bounced", "complained"].map(
-      (s) => html`<option ${s === status ? raw("selected") : ""}>${s}</option>`,
-    )}</select><button class="btn ghost" type="submit">Filter</button></form>
-<table class="list"><tr><th>Email</th><th>Status</th><th>Source</th><th>Tags</th><th>Joined</th><th></th></tr>
-${r.data.map(
-  (s) => html`<tr><td>${s.email}</td><td><span class="pill ${s.status}">${s.status}</span></td><td class="small">${s.source ?? ""}</td><td class="small">${s.tags.join(", ")}</td><td class="small">${fmtDate(s.createdAt)}</td>
-<td><a class="small" href="/admin/subscribers/${s.id}">Open</a></td></tr>`,
-)}
-${r.data.length === 0 ? html`<tr><td colspan="6" class="muted">No subscribers match.</td></tr>` : ""}</table>
-${r.nextCursor ? html`<p><a class="btn ghost" href="/admin/subscribers?${qs({ cursor: r.nextCursor })}">Next page</a></p>` : ""}
-<div class="two" style="margin-top:24px">
-<div class="card"><strong>Add one subscriber</strong>
-<form class="stack" method="post" action="/admin/subscribers/add" style="margin-top:10px"><label>Email<input type="email" name="email" required></label>
-<label>Tags <span class="hint">Comma-separated</span><input name="tags"></label>
-<button class="btn" type="submit">Add${p.doubleOptIn ? " and send confirmation" : ""}</button></form></div>
-<div class="card"><strong>Import CSV</strong>
-<form class="stack" method="post" action="/admin/subscribers/import" enctype="multipart/form-data" style="margin-top:10px">
-<label>File <span class="hint">Needs an <code>email</code> column. Optional <code>tags</code> (separate with ;). Other columns become fields.</span><input type="file" name="file" accept=".csv,text/csv" required></label>
-<label class="check"><input type="checkbox" name="opted_in" value="1" required> Everyone on this list opted in to receive ${p.name}.</label>
-<p class="small muted" style="margin:0">Imported addresses become active right away. Suppressed and existing addresses are skipped. This is recorded in the audit log.</p>
-<button class="btn" type="submit">Import</button></form></div></div>`,
+    html`${pageHeader("Subscribers", {
+      description: `Everyone on ${p.name}, newest first.`,
+      actions: linkButton("/admin/subscribers/export.csv", "Export CSV", { icon: "download" }),
+    })}
+${card({
+  flush: true,
+  body: html`<form class="pf-row" method="get" style="padding:16px 20px;border-bottom:1px solid var(--ui-border)">
+${input({ type: "search", name: "q", value: q ?? "", placeholder: "Search email", "aria-label": "Search email", style: "max-width:280px" })}
+${select({ name: "status", "aria-label": "Status" }, [{ value: "", label: "All statuses" }, ...statusOpts.map((x) => ({ value: x, selected: x === status }))])}
+${button("Filter")}${q || status ? linkButton("/admin/subscribers", "Clear", { variant: "ghost" }) : ""}</form>
+${table(
+  ["Email", "Status", "Source", "Tags", "Joined", ""],
+  r.data.map(
+    (s) => html`<tr><td><a href="/admin/subscribers/${s.id}">${s.email}</a></td><td>${statusBadge(s.status)}</td><td class="pf-small pf-muted">${s.source ?? ""}</td><td class="pf-small">${s.tags.join(", ")}</td><td class="pf-small pf-muted" style="white-space:nowrap">${fmtDate(s.createdAt)}</td>
+<td class="pf-num">${linkButton(`/admin/subscribers/${s.id}`, "Open", { variant: "ghost", size: "sm" })}</td></tr>`,
+  ),
+  q || status ? "No subscribers match." : "No subscribers yet. Add one below, import a CSV, or put the form on your site.",
+)}`,
+})}
+${r.nextCursor ? html`<div class="pf-row">${linkButton(`/admin/subscribers?${qs({ cursor: r.nextCursor })}`, "Next page")}</div>` : ""}
+<div class="pf-two">
+${card({
+  title: "Add one subscriber",
+  description: p.doubleOptIn ? "They get a confirmation email first." : "They're added as active right away.",
+  body: html`<form class="pf-form" method="post" action="/admin/subscribers/add">${field("Email", input({ type: "email", name: "email", required: true }))}
+${field("Tags", input({ name: "tags" }), "Comma-separated")}
+<div>${button(html`Add${p.doubleOptIn ? " and send confirmation" : ""}`, { variant: "solid", icon: "plus" })}</div></form>`,
+})}
+${card({
+  title: "Import CSV",
+  description: "Imported addresses become active right away. Suppressed and existing addresses are skipped, and the import is recorded in the audit log.",
+  body: html`<form class="pf-form" method="post" action="/admin/subscribers/import" enctype="multipart/form-data">
+${field("File", input({ type: "file", name: "file", accept: ".csv,text/csv", required: true }), html`Needs an <code>email</code> column. Optional <code>tags</code> (separate with ;). Other columns become fields.`)}
+${check({ name: "opted_in", value: "1", required: true }, html`Everyone on this list opted in to receive ${p.name}.`)}
+<div>${button("Import", { variant: "solid" })}</div></form>`,
+})}
+</div>`,
   );
 });
 
@@ -298,15 +370,24 @@ admin.get("/subscribers/:id", async (c) => {
     c,
     s.email,
     "subs",
-    html`<p class="small"><a href="/admin/subscribers">← Subscribers</a></p><h1>${s.email}</h1>
-<p><span class="pill ${s.status}">${s.status}</span> <span class="muted small">source: ${s.source ?? "—"} · joined ${fmtDate(s.createdAt)} · confirmed ${fmtDate(s.confirmedAt)}</span></p>
-<div class="two"><div class="card"><strong>Fields</strong><pre class="mono small">${JSON.stringify(s.fields, null, 2)}</pre><strong>Tags</strong><p>${s.tags.join(", ") || "—"}</p></div>
-<div class="card"><strong>History</strong><table class="list" style="border:0">${evs.map(
-      (e) => html`<tr><td class="small">${fmtDate(e.at)}</td><td class="small">${e.type}</td></tr>`,
-    )}</table></div></div>
-<div class="row" style="margin-top:18px">
-${s.status !== "unsubscribed" ? html`<form method="post" action="/admin/subscribers/${s.id}/unsubscribe"><button class="btn ghost">Unsubscribe</button></form>` : ""}
-<form method="post" action="/admin/subscribers/${s.id}/erase" onsubmit="return confirm('Erase this person permanently? Only a hashed suppression is kept.')"><button class="btn danger">Erase (GDPR)</button></form></div>`,
+    html`${pageHeader(s.email, {
+      back: { href: "/admin/subscribers", label: "Subscribers" },
+      description: html`<span class="pf-row" style="gap:8px">${statusBadge(s.status)}<span class="pf-small">Source ${s.source ?? "—"} · joined ${fmtDate(s.createdAt)} · confirmed ${fmtDate(s.confirmedAt)}</span></span>`,
+      actions: html`${s.status !== "unsubscribed" ? actionButton(`/admin/subscribers/${s.id}/unsubscribe`, "Unsubscribe") : ""}
+${actionButton(`/admin/subscribers/${s.id}/erase`, "Erase (GDPR)", { variant: "destructive-soft", confirm: "Erase this person permanently? Only a hashed suppression is kept." })}`,
+    })}
+<div class="pf-two">
+${card({ title: "Fields", body: html`<pre class="pf-code">${JSON.stringify(s.fields, null, 2)}</pre><p class="pf-small"><span class="pf-muted">Tags:</span> ${s.tags.join(", ") || "—"}</p>` })}
+${card({
+  title: "History",
+  flush: true,
+  body: table(
+    ["When", "Event"],
+    evs.map((e) => html`<tr><td class="pf-small pf-muted" style="white-space:nowrap">${fmtDate(e.at)}</td><td>${e.type}</td></tr>`),
+    "No events yet.",
+  ),
+})}
+</div>`,
   );
 });
 
@@ -330,23 +411,32 @@ admin.get("/campaigns", async (c) => {
     c,
     "Campaigns",
     "campaigns",
-    html`<div class="row between"><h1>Campaigns</h1><a class="btn" href="/admin/campaigns/new">New campaign</a></div>
-<table class="list" style="margin-top:14px"><tr><th>Subject</th><th>Status</th><th>When</th><th>By</th></tr>
-${rows.map(
-  (r) => html`<tr><td><a href="/admin/campaigns/${r.id}">${r.subject}</a></td><td><span class="pill ${r.status}">${r.status}</span></td>
-<td class="small">${r.status === "sent" ? fmtDate(r.sentAt) : r.scheduledAt ? fmtDate(r.scheduledAt) : fmtDate(r.createdAt)}</td><td class="small mono">${r.createdBy}</td></tr>`,
-)}${rows.length === 0 ? html`<tr><td colspan="4" class="muted">No campaigns yet.</td></tr>` : ""}</table>`,
+    html`${pageHeader("Campaigns", { description: "Drafts, scheduled sends and everything already sent.", actions: linkButton("/admin/campaigns/new", "New campaign", { variant: "solid", icon: "plus" }) })}
+${
+  rows.length
+    ? card({
+        flush: true,
+        body: table(
+          ["Subject", "Status", "When", "By"],
+          rows.map(
+            (r) => html`<tr><td><a href="/admin/campaigns/${r.id}">${r.subject}</a></td><td>${statusBadge(r.status)}</td>
+<td class="pf-small pf-muted" style="white-space:nowrap">${r.status === "sent" ? fmtDate(r.sentAt) : r.scheduledAt ? fmtDate(r.scheduledAt) : fmtDate(r.createdAt)}</td><td class="pf-mono pf-small">${r.createdBy}</td></tr>`,
+          ),
+        ),
+      })
+    : card({ body: empty({ icon: "send", title: "No campaigns yet", body: "Write the first issue in Markdown. You can send yourself a test before it goes to anyone.", actions: linkButton("/admin/campaigns/new", "New campaign", { variant: "solid", icon: "plus" }) }) })
+}`,
   );
 });
 
 function campaignForm(action: string, cmp?: Campaign) {
-  return html`<form class="stack" method="post" action="${action}">
-<label>Subject<input name="subject" value="${cmp?.subject ?? ""}" required maxlength="200"></label>
-<label>Preheader <span class="hint">Inbox preview text</span><input name="preheader" value="${cmp?.preheader ?? ""}" maxlength="200"></label>
-<label>Body (Markdown) <span class="hint">Images: <code>![alt](https://...)</code>. Raw HTML is allowed.</span><textarea name="markdown" required>${cmp?.markdown ?? (cmp ? cmp.html : "")}</textarea></label>
-<label>Archive slug <span class="hint">Optional</span><input name="slug" value="${cmp?.slug ?? ""}"></label>
-<label>Only send to tags <span class="hint">Optional, comma-separated. Empty = all active subscribers.</span><input name="tags" value="${cmp?.segment?.tags?.join(", ") ?? ""}"></label>
-<button class="btn" type="submit">Save draft</button></form>`;
+  return html`<form class="pf-form" method="post" action="${action}">
+${field("Subject", input({ name: "subject", value: cmp?.subject ?? "", required: true, maxlength: 200 }))}
+${field("Preheader", input({ name: "preheader", value: cmp?.preheader ?? "", maxlength: 200 }), "The preview text inboxes show after the subject.")}
+${field("Body (Markdown)", textarea({ name: "markdown", required: true, class: "pf-editor" }, cmp?.markdown ?? (cmp ? cmp.html : "")), html`Images: <code>![alt](https://…)</code>. Raw HTML is allowed.`)}
+<div class="pf-two">${field("Archive slug", input({ name: "slug", value: cmp?.slug ?? "" }), "Optional")}
+${field("Only send to tags", input({ name: "tags", value: cmp?.segment?.tags?.join(", ") ?? "" }), "Optional, comma-separated. Empty means every active subscriber.")}</div>
+<div>${button("Save draft", { variant: "solid" })}</div></form>`;
 }
 
 const tagsFrom = (v: unknown) => {
@@ -354,7 +444,14 @@ const tagsFrom = (v: unknown) => {
   return tags.length ? { tags } : null;
 };
 
-admin.get("/campaigns/new", (c) => shell(c, "New campaign", "campaigns", html`<p class="small"><a href="/admin/campaigns">← Campaigns</a></p><h1>New campaign</h1><div class="card" style="margin-top:14px">${campaignForm("/admin/campaigns/new")}</div>`));
+admin.get("/campaigns/new", (c) =>
+  shell(
+    c,
+    "New campaign",
+    "campaigns",
+    html`${pageHeader("New campaign", { back: { href: "/admin/campaigns", label: "Campaigns" }, description: "Saved as a draft. Nothing is sent until you schedule it." })}${card({ body: campaignForm("/admin/campaigns/new") })}`,
+  ),
+);
 
 admin.post("/campaigns/new", async (c) => {
   const f = await c.req.parseBody();
@@ -376,44 +473,49 @@ admin.get("/campaigns/:id", async (c) => {
     const d = new Date(Date.now() + 8 * 3600_000);
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 1, 0)).toISOString().slice(0, 16);
   })();
+  const scheduling = editable || cmp.status === "scheduled";
   return shell(
     c,
     cmp.subject,
     "campaigns",
-    html`<p class="small"><a href="/admin/campaigns">← Campaigns</a></p>
-<div class="row between"><h1>${cmp.subject}</h1><span class="pill ${cmp.status}">${cmp.status}</span></div>
-<p class="muted small">Created by <span class="mono">${cmp.createdBy}</span> · ${cmp.status === "scheduled" ? `scheduled for ${fmtDate(cmp.scheduledAt)}` : cmp.status === "sent" ? `sent ${fmtDate(cmp.sentAt)}` : `updated ${fmtDate(cmp.updatedAt)}`}
-${cmp.status === "sent" ? html` · <a href="${arch}">archive page</a>` : ""}</p>
-${cmp.pausedReason ? html`<div class="notice bad">Paused automatically: ${cmp.pausedReason}. Check your list, then resume or cancel.</div>` : ""}
+    html`${pageHeader(cmp.subject, {
+      back: { href: "/admin/campaigns", label: "Campaigns" },
+      description: html`<span class="pf-row" style="gap:8px">${statusBadge(cmp.status)}<span class="pf-small">By <span class="pf-mono">${cmp.createdBy}</span> · ${
+        cmp.status === "scheduled" ? `scheduled for ${fmtDate(cmp.scheduledAt)}` : cmp.status === "sent" ? `sent ${fmtDate(cmp.sentAt)}` : `updated ${fmtDate(cmp.updatedAt)}`
+      }${cmp.status === "sent" ? html` · <a href="${arch}">archive page</a>` : ""}</span></span>`,
+      actions: html`${cmp.status === "paused" ? actionButton(`/admin/campaigns/${cmp.id}/resume`, "Resume sending", { variant: "solid" }) : ""}
+${["scheduled", "sending", "paused"].includes(cmp.status) ? actionButton(`/admin/campaigns/${cmp.id}/cancel`, "Cancel campaign", { variant: "destructive-soft", confirm: "Cancel this campaign?" }) : ""}
+${editable ? actionButton(`/admin/campaigns/${cmp.id}/delete`, "Delete draft", { variant: "destructive-soft", confirm: "Delete this draft?" }) : ""}`,
+    })}
+${cmp.pausedReason ? alert("destructive", "Check your list, then resume or cancel.", html`Paused automatically: ${cmp.pausedReason}`) : ""}
 ${
   counts.total
-    ? html`<div class="grid" style="margin:14px 0">${(["queued", "sent", "failed", "bounced", "complained"] as const).map(
-        (k) => html`<div class="card stat"><div class="n">${counts[k]}</div><div class="l">${k}</div></div>`,
+    ? html`<div class="pf-stats">${(["queued", "sent", "failed", "bounced", "complained"] as const).map((k) =>
+        stat(html`<span class="pf-stat-label">${k}</span>`, counts[k].toLocaleString("en"), k === "sent" ? "good" : (k === "bounced" || k === "complained" || k === "failed") && counts[k] ? "bad" : undefined),
       )}</div>`
     : ""
 }
-<div class="two" style="margin-top:14px">
-<div>
-<div class="card"><strong>Send a test</strong><form class="row" method="post" action="/admin/campaigns/${cmp.id}/test" style="margin-top:10px">
-<input type="email" name="to" value="${c.get("email")}" required style="flex:1"><button class="btn ghost" type="submit">Send test</button></form></div>
+<div class="pf-split">
+<div class="pf-stack">
+${card({
+  title: "Send a test",
+  description: "Goes to one address with a dummy unsubscribe link. Doesn't count toward stats.",
+  body: html`<form class="pf-inline" method="post" action="/admin/campaigns/${cmp.id}/test">${input({ type: "email", name: "to", value: c.get("email"), required: true, "aria-label": "Test recipient" })}${button("Send test", { icon: "mail" })}</form>`,
+})}
 ${
-  editable || cmp.status === "scheduled"
-    ? html`<div class="card" style="margin-top:14px"><strong>Schedule</strong>
-<p class="small muted" style="margin:4px 0 10px">This emails every active subscriber${cmp.segment?.tags?.length ? ` tagged ${cmp.segment.tags.join(", ")}` : ""}. Times are UTC (09:00 Malaysia = 01:00 UTC).</p>
-<form class="row" method="post" action="/admin/campaigns/${cmp.id}/schedule"><input type="datetime-local" name="at" value="${tomorrow8}" required style="flex:1"><button class="btn" type="submit">Schedule</button></form>
-<form method="post" action="/admin/campaigns/${cmp.id}/send-now" style="margin-top:10px" onsubmit="return confirm('Send to all subscribers now?')"><button class="btn ghost" type="submit">Send now</button></form>
-${cmp.status === "scheduled" ? html`<form method="post" action="/admin/campaigns/${cmp.id}/unschedule" style="margin-top:10px"><button class="btn ghost">Back to draft</button></form>` : ""}
-</div>`
+  scheduling
+    ? card({
+        title: "Schedule",
+        description: `Emails every active subscriber${cmp.segment?.tags?.length ? ` tagged ${cmp.segment.tags.join(", ")}` : ""}. Times are UTC (09:00 Malaysia is 01:00 UTC).`,
+        body: html`<div class="pf-stack"><form class="pf-inline" method="post" action="/admin/campaigns/${cmp.id}/schedule">${input({ type: "datetime-local", name: "at", value: tomorrow8, required: true, "aria-label": "Send at (UTC)" })}${button("Schedule", { variant: "solid" })}</form>
+<div class="pf-row">${actionButton(`/admin/campaigns/${cmp.id}/send-now`, "Send now", { confirm: "Send to all subscribers now?", icon: "send" })}
+${cmp.status === "scheduled" ? actionButton(`/admin/campaigns/${cmp.id}/unschedule`, "Back to draft", { variant: "ghost" }) : ""}</div></div>`,
+      })
     : ""
 }
-<div class="row" style="margin-top:14px">
-${cmp.status === "paused" ? html`<form method="post" action="/admin/campaigns/${cmp.id}/resume"><button class="btn">Resume sending</button></form>` : ""}
-${["scheduled", "sending", "paused"].includes(cmp.status) ? html`<form method="post" action="/admin/campaigns/${cmp.id}/cancel" onsubmit="return confirm('Cancel this campaign?')"><button class="btn danger">Cancel campaign</button></form>` : ""}
-${editable ? html`<form method="post" action="/admin/campaigns/${cmp.id}/delete" onsubmit="return confirm('Delete this draft?')"><button class="btn danger">Delete draft</button></form>` : ""}
+${editable ? card({ title: "Edit", body: campaignForm(`/admin/campaigns/${cmp.id}`, cmp) }) : ""}
 </div>
-${editable ? html`<div class="card" style="margin-top:14px"><strong>Edit</strong><div style="margin-top:10px">${campaignForm(`/admin/campaigns/${cmp.id}`, cmp)}</div></div>` : ""}
-</div>
-<div><iframe class="preview" sandbox="" title="Email preview" srcdoc="${preview}"></iframe></div>
+<iframe class="pf-preview" sandbox="" title="Email preview" srcdoc="${preview}"></iframe>
 </div>`,
   );
 });
@@ -474,16 +576,26 @@ admin.get("/keys", async (c) => {
     c,
     "API keys",
     "keys",
-    html`<h1>API keys</h1><p class="muted">Keys belong to <strong>${p.name}</strong>. Use them for <code>/v1</code> and the MCP server at <code>${base}/mcp</code>.</p>
-<table class="list" style="margin-top:14px"><tr><th>Name</th><th>Key</th><th>Scopes</th><th>Last used</th><th></th></tr>
-${keys.map(
-  (k) => html`<tr><td>${k.name}</td><td class="mono small">${k.prefix}…</td><td class="small">${k.scopes.join(", ")}</td><td class="small">${k.revokedAt ? "revoked" : fmtDate(k.lastUsedAt)}</td>
-<td>${k.revokedAt ? "" : html`<form method="post" action="/admin/keys/${k.id}/revoke" onsubmit="return confirm('Revoke this key? Anything using it stops working.')"><button class="btn danger">Revoke</button></form>`}</td></tr>`,
-)}${keys.length === 0 ? html`<tr><td colspan="5" class="muted">No keys yet.</td></tr>` : ""}</table>
-<div class="card" style="margin-top:18px;max-width:520px"><strong>Create a key</strong>
-<form class="stack" method="post" action="/admin/keys" style="margin-top:10px"><label>Name <span class="hint">Shows up as <code>api:&lt;name&gt;</code> in the audit log</span><input name="name" required placeholder="aigamevault"></label>
-${SCOPES.map((s) => html`<label class="check"><input type="checkbox" name="scopes" value="${s}" checked> <code>${s}</code></label>`)}
-<button class="btn" type="submit">Create key</button></form></div>`,
+    html`${pageHeader("API keys", { description: html`Keys belong to <strong>${p.name}</strong>. Use them for <code>/v1</code> and the MCP server at <code>${base}/mcp</code>.` })}
+${card({
+  flush: true,
+  body: table(
+    ["Name", "Key", "Scopes", "Last used", ""],
+    keys.map(
+      (k) => html`<tr><td>${k.name}</td><td class="pf-mono pf-small">${k.prefix}…</td><td class="pf-small">${k.scopes.join(", ")}</td><td class="pf-small pf-muted">${k.revokedAt ? statusBadge("revoked") : fmtDate(k.lastUsedAt)}</td>
+<td class="pf-num">${k.revokedAt ? "" : actionButton(`/admin/keys/${k.id}/revoke`, "Revoke", { variant: "destructive-soft", size: "sm", confirm: "Revoke this key? Anything using it stops working." })}</td></tr>`,
+    ),
+    "No keys yet.",
+  ),
+})}
+${card({
+  title: "Create a key",
+  description: html`Shows up as <code>api:&lt;name&gt;</code> in the audit log.`,
+  attrs: { style: "max-width:560px" },
+  body: html`<form class="pf-form" method="post" action="/admin/keys">${field("Name", input({ name: "name", required: true, placeholder: "aigamevault" }))}
+<div class="pf-stack" style="gap:10px"><span data-slot="field-label">Scopes</span>${SCOPES.map((s) => check({ name: "scopes", value: s, checked: true }, html`<code>${s}</code>`))}</div>
+<div>${button("Create key", { variant: "solid", icon: "key" })}</div></form>`,
+})}`,
   );
 });
 
@@ -497,10 +609,15 @@ admin.post("/keys", async (c) => {
     c,
     "Key created",
     "keys",
-    html`<h1>Key created</h1><p>Copy it now. It won't be shown again.</p><div class="keybox">${key}</div>
-<h2>Use it</h2><div class="card"><p class="small" style="margin-top:0">REST:</p><pre class="mono small">curl ${base}/v1/stats -H "Authorization: Bearer ${key}"</pre>
-<p class="small">Claude Code (MCP):</p><pre class="mono small">claude mcp add --transport http pigeonflare ${base}/mcp --header "Authorization: Bearer ${key}"</pre></div>
-<p><a class="btn ghost" href="/admin/keys">Done</a></p><p class="small muted">${apiKey.name}: ${apiKey.scopes.join(", ")}</p>`,
+    html`${pageHeader("Key created", { back: { href: "/admin/keys", label: "API keys" }, description: html`${apiKey.name}: ${apiKey.scopes.join(", ")}` })}
+${alert("warning", "Copy it now. It won't be shown again.", "This is the only time you'll see this key")}
+<div class="pf-secret">${key}</div>
+${card({
+  title: "Use it",
+  body: html`<div class="pf-stack"><p class="pf-small pf-muted">REST</p><pre class="pf-code">curl ${base}/v1/stats -H "Authorization: Bearer ${key}"</pre>
+<p class="pf-small pf-muted">Claude Code (MCP)</p><pre class="pf-code">claude mcp add --transport http pigeonflare ${base}/mcp --header "Authorization: Bearer ${key}"</pre></div>`,
+})}
+<div class="pf-row">${linkButton("/admin/keys", "Done", { variant: "solid" })}</div>`,
   );
 });
 
@@ -514,32 +631,42 @@ admin.post("/keys/:id/revoke", async (c) => {
 function fromField(p: Publication | null | undefined, domains: SendingDomain[]) {
   const ready = domains.filter((d) => d.enabled);
   if (ready.length === 0) {
-    return html`<label>From email <span class="hint">On a domain onboarded to Email Service, e.g. hello@news.example.com. <a href="/admin/cloudflare">Connect Cloudflare</a> to pick from your domains.</span><input type="email" name="from_email" value="${p?.fromEmail ?? ""}" required></label>`;
+    return field(
+      "From email",
+      input({ type: "email", name: "from_email", value: p?.fromEmail ?? "", required: true }),
+      html`On a domain onboarded to Email Service, e.g. hello@news.example.com. <a href="/admin/cloudflare">Connect Cloudflare</a> to pick from your domains.`,
+    );
   }
   const [local, dom] = (p?.fromEmail ?? "hello@").split("@");
   const known = ready.some((d) => d.name === dom);
-  return html`<label>From email <span class="hint">Your onboarded Email Service domains</span>
-<span class="row" style="gap:6px;flex-wrap:nowrap"><input name="from_local" value="${local || "hello"}" required style="flex:1" aria-label="Address before the @"><span class="muted">@</span>
-<select name="from_domain" style="flex:1.4" aria-label="Sending domain">${ready.map((d) => html`<option ${d.name === dom ? raw("selected") : ""}>${d.name}</option>`)}${
-    dom && !known ? html`<option selected value="${dom}">${dom} (not onboarded)</option>` : ""
-  }</select></span></label>`;
+  return html`<div data-slot="field"><span data-slot="field-label">From email</span>
+<span class="pf-at">${input({ name: "from_local", value: local || "hello", required: true, "aria-label": "Address before the @" })}<span class="pf-muted">@</span>
+${select({ name: "from_domain", "aria-label": "Sending domain" }, [
+  ...ready.map((d) => ({ value: d.name, selected: d.name === dom })),
+  ...(dom && !known ? [{ value: dom, label: `${dom} (not onboarded)`, selected: true }] : []),
+])}</span><span data-slot="field-description">Your onboarded Email Service domains.</span></div>`;
 }
 
 function pubForm(action: string, p?: Publication | null, domains: SendingDomain[] = []) {
   const v = (x: string | null | undefined) => x ?? "";
-  return html`<form class="stack" method="post" action="${action}">
-<div class="two"><label>Name<input name="name" value="${v(p?.name)}" required></label><label>Slug <span class="hint">Used in /p/&lt;slug&gt;</span><input name="slug" value="${v(p?.slug)}"></label></div>
-<label>Description <span class="hint">Shown on the archive page</span><input name="description" value="${v(p?.description)}"></label>
-<div class="two"><label>From name<input name="from_name" value="${v(p?.fromName)}"></label>
-${fromField(p, domains)}</div>
-<div class="two"><label>Reply-to <span class="hint">Optional</span><input type="email" name="reply_to" value="${v(p?.replyTo)}"></label>
-<label>Website<input type="url" name="website_url" value="${v(p?.websiteUrl)}" placeholder="https://"></label></div>
-<label>Postal address for the footer <span class="hint">Required before sending</span><input name="footer_address" value="${v(p?.footerAddress)}" required></label>
-<label>Allowed form origins <span class="hint">One per line, e.g. https://aigamevault.com. Browsers on other sites can't post to the public form.</span><textarea name="allowed_origins" style="min-height:80px">${(p?.allowedOrigins ?? []).join("\n")}</textarea></label>
-<label>Outgoing webhook URL <span class="hint">Optional. subscriber.confirmed, subscriber.unsubscribed, campaign.sent; signed with X-Pigeonflare-Signature.</span><input type="url" name="webhook_url" value="${v(p?.webhookUrl)}" placeholder="https://"></label>
-<div class="two"><label>Sender<select name="sender"><option value="cloudflare" ${p?.sender !== "ses" ? raw("selected") : ""}>Cloudflare Email Service</option><option value="ses" ${p?.sender === "ses" ? raw("selected") : ""}>Amazon SES (v1.1)</option></select></label>
-<label class="check" style="align-self:end"><input type="checkbox" name="double_opt_in" value="1" ${p?.doubleOptIn !== false ? raw("checked") : ""}> Confirmed opt-in (recommended)</label></div>
-<button class="btn" type="submit">${p ? "Save settings" : "Create publication"}</button></form>`;
+  return html`<form class="pf-form" method="post" action="${action}">
+<div class="pf-two">${field("Name", input({ name: "name", value: v(p?.name), required: true }))}${field("Slug", input({ name: "slug", value: v(p?.slug) }), "Used in /p/<slug>")}</div>
+${field("Description", input({ name: "description", value: v(p?.description) }), "Shown on the archive page.")}
+<div class="pf-two">${field("From name", input({ name: "from_name", value: v(p?.fromName) }))}${fromField(p, domains)}</div>
+<div class="pf-two">${field("Reply-to", input({ type: "email", name: "reply_to", value: v(p?.replyTo) }), "Optional")}
+${field("Website", input({ type: "url", name: "website_url", value: v(p?.websiteUrl), placeholder: "https://" }))}</div>
+${field("Postal address for the footer", input({ name: "footer_address", value: v(p?.footerAddress), required: true }), "Required before sending.")}
+${field("Allowed form origins", textarea({ name: "allowed_origins" }, (p?.allowedOrigins ?? []).join("\n")), "One per line, e.g. https://aigamevault.com. Browsers on other sites can't post to the public form.")}
+${field("Outgoing webhook URL", input({ type: "url", name: "webhook_url", value: v(p?.webhookUrl), placeholder: "https://" }), "Optional. subscriber.confirmed, subscriber.unsubscribed, campaign.sent; signed with X-Pigeonflare-Signature.")}
+<div class="pf-two">${field(
+    "Sender",
+    select({ name: "sender" }, [
+      { value: "cloudflare", label: "Cloudflare Email Service", selected: p?.sender !== "ses" },
+      { value: "ses", label: "Amazon SES (v1.1)", selected: p?.sender === "ses" },
+    ]),
+  )}
+<div style="align-self:end;padding-bottom:6px">${check({ name: "double_opt_in", value: "1", checked: p?.doubleOptIn !== false }, "Confirmed opt-in", "Recommended. New subscribers confirm by email first.")}</div></div>
+<div>${button(p ? "Save settings" : "Create publication", { variant: "solid" })}</div></form>`;
 }
 
 function pubInput(f: Record<string, unknown>) {
@@ -565,7 +692,12 @@ admin.get("/settings", async (c) => {
   const base = await getBaseUrl(ctx);
   const { domains } = await cachedSendingDomains(ctx);
   if (!p) {
-    return shell(c, "Set up", "settings", html`<h1>Create your newsletter</h1><p class="muted">One publication is one newsletter. You can add more later.</p><div class="card" style="margin-top:14px">${pubForm("/admin/settings/create", null, domains)}</div>`);
+    return shell(
+      c,
+      "Set up",
+      "settings",
+      html`${pageHeader("Create your newsletter", { description: "One publication is one newsletter. You can add more later." })}${card({ body: pubForm("/admin/settings/create", null, domains) })}`,
+    );
   }
   const snippet = `<form data-pigeonflare method="post" action="${base}/public/${p.slug}/subscribe">
   <input type="email" name="email" placeholder="you@example.com" required>
@@ -579,9 +711,10 @@ admin.get("/settings", async (c) => {
     c,
     "Settings",
     "settings",
-    html`<h1>Settings</h1><div class="card" style="margin-top:14px">${pubForm("/admin/settings", p, domains)}</div>
-<h2>Embeddable form</h2><div class="card"><p class="small muted" style="margin-top:0">Paste into any page on an allowed origin. Works without JavaScript too.</p><pre class="mono small" style="white-space:pre-wrap">${snippet}</pre></div>
-<h2>Another newsletter</h2><details class="card"><summary>Create a new publication</summary><div style="margin-top:12px">${pubForm("/admin/settings/create", null, domains)}</div></details>`,
+    html`${pageHeader("Settings", { description: html`Everything about <strong>${p.name}</strong>: who it's from, the footer, and where the signup form may live.` })}
+${card({ body: pubForm("/admin/settings", p, domains) })}
+${card({ title: "Embeddable form", description: "Paste into any page on an allowed origin. Works without JavaScript too.", body: html`<pre class="pf-code">${snippet}</pre>` })}
+<details data-slot="card"><summary>Create another newsletter</summary>${pubForm("/admin/settings/create", null, domains)}</details>`,
   );
 });
 

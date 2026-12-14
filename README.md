@@ -220,11 +220,14 @@ npm test                         # Vitest inside the Workers runtime (@cloudflar
 
 The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http://localhost:8787/cdn-cgi/handler/scheduled"` (run dev with `--test-scheduled`). Schema changes: edit `src/db/schema.ts`, run `npm run db:generate` (writes `migrations/` and embeds them in `src/db/migrations.gen.ts`), and commit both. Deployed Workers apply pending migrations on their own; `wrangler d1 migrations apply` still works and shares the same `d1_migrations` table.
 
+**UI.** Every page is server-rendered HTML styled by [uispace](https://uispace.dev)'s theme: `src/views/ui.ts` writes the `data-slot` markup for its components (button, input, native select, field, card, badge, alert, table, stat card, empty state, sidebar), and `src/views/layout.ts` adds Pigeonflare's own layer on top (brand colour, page layout, the bar chart). There is no client-side framework and no build step: `npm run css` flattens the parts of `@uispace/theme` the dashboard uses into `src/views/uispace.gen.ts` (commit it), which the Worker serves at `/assets/ui.<hash>.css` with a year-long cache. Light and dark follow the system. To build from a uispace checkout instead of the npm release: `UISPACE_THEME=../uispace/packages/theme npm run css`.
+
 ```
 src/
   core/        plain functions shared by API, MCP, dashboard and queue (subscribers, campaigns, sending, email-events, auth, …)
   core/cloudflare.ts  connection (OAuth/token, encrypted), sending domains, event subscriptions, suppression sync, Access
   cf/api.ts    small typed Cloudflare REST client
+  views/       layout + uispace component helpers (ui.ts) + the generated theme CSS
   routes/      thin adapters: api.ts (/v1), mcp.ts (/mcp), admin.ts + admin-cloudflare.ts (/admin), public.ts (forms, confirm, unsubscribe, archive, OAuth relay)
   senders/     Sender interface, CloudflareSender, SesSender (v1.1)
   db/schema.ts Drizzle schema → migrations/
