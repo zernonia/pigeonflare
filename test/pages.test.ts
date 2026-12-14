@@ -85,52 +85,71 @@ describe("public archive", () => {
 });
 
 describe("admin sign-in", () => {
-  it("emails a code only to admin addresses, then signs in with a cookie", async () => {
+  it("emails a code only to admin addresses, then signs in with a cookie (JSON API)", async () => {
     await setupPublication();
     const mail = captureEmail();
-    const form = (data: Record<string, string>) => {
-      const f = new URLSearchParams(data);
-      return { method: "POST", body: f.toString(), headers: { "content-type": "application/x-www-form-urlencoded" }, redirect: "manual" as const };
-    };
+    const json = (data: unknown, headers: Record<string, string> = {}) => ({ method: "POST", body: JSON.stringify(data), headers: { "content-type": "application/json", ...headers } });
 
-    expect((await fetchWorker("/admin", { redirect: "manual" })).headers.get("location")).toBe("/admin/login");
+    expect(await (await fetchWorker("/admin/api/session")).json()).toEqual({ signedIn: false });
+    expect((await fetchWorker("/admin/api/overview")).status).toBe(401);
 
-    await fetchWorker("/admin/login", form({ email: "stranger@example.com" }));
+    await fetchWorker("/admin/api/login", json({ email: "stranger@example.com" }));
     expect(mail.sent).toHaveLength(0);
 
-    await fetchWorker("/admin/login", form({ email: "Owner@Example.com" }));
+    await fetchWorker("/admin/api/login", json({ email: "Owner@Example.com" }));
     expect(mail.sent).toHaveLength(1);
     const code = mail.sent[0]!.subject.match(/(\d{6})/)![1]!;
 
-    const bad = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code: code === "000000" ? "111111" : "000000" }));
+    const bad = await fetchWorker("/admin/api/login/verify", json({ email: "owner@example.com", code: code === "000000" ? "111111" : "000000" }));
+    expect(bad.status).toBe(400);
     expect(bad.headers.get("set-cookie")).toBeNull();
 
-    const ok = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code }));
+    const ok = await fetchWorker("/admin/api/login/verify", json({ email: "owner@example.com", code }));
     const cookie = ok.headers.get("set-cookie")!.split(";")[0]!;
     expect(cookie).toMatch(/^pf_session=/);
 
-    const dash = await fetchWorker("/admin", { headers: { cookie } });
-    expect(dash.status).toBe(200);
-    const body = await dash.text();
-    expect(body).toContain("New confirmed subscribers");
-    expect(body).toMatch(/data-slot="sidebar-link" href="\/admin" aria-current="page"/);
+    const session = (await (await fetchWorker("/admin/api/session", { headers: { cookie } })).json()) as { signedIn: boolean; email: string; publication: { slug: string } };
+    expect(session.signedIn).toBe(true);
+    expect(session.email).toBe("owner@example.com");
 
-    for (const path of ["/admin/subscribers", "/admin/campaigns", "/admin/campaigns/new", "/admin/keys", "/admin/settings"]) {
-      expect((await fetchWorker(path, { headers: { cookie } })).status, path).toBe(200);
+    for (const path of ["/overview", "/subscribers", "/campaigns", "/keys", "/settings", "/cloudflare"]) {
+      expect((await fetchWorker(`/admin/api${path}`, { headers: { cookie } })).status, path).toBe(200);
     }
+    const overview = (await (await fetchWorker("/admin/api/overview", { headers: { cookie } })).json()) as { stats: { growthByWeek: unknown[] } };
+    expect(overview.stats.growthByWeek).toHaveLength(12);
 
-    const csrf = await fetchWorker("/admin/keys", { ...form({ name: "x", scopes: "read" }), headers: { cookie, origin: "https://evil.example", "content-type": "application/x-www-form-urlencoded" } });
+    // CSRF: writes from another origin are refused.
+    const csrf = await fetchWorker("/admin/api/keys", json({ name: "x", scopes: ["read"] }, { cookie, origin: "https://evil.example" }));
     expect(csrf.status).toBe(403);
 
-    // A used code can't be reused.
-    const reuse = await fetchWorker("/admin/login/verify", form({ email: "owner@example.com", code }));
-    expect(reuse.headers.get("set-cookie")).toBeNull();
-    expect(reuse.headers.get("location")).toContain("err=");
+    // A key made in the dashboard is shown once, never listed with its hash.
+    const made = (await (await fetchWorker("/admin/api/keys", json({ name: "site", scopes: ["read"] }, { cookie }))).json()) as { key: string };
+    expect(made.key).toMatch(/^pf_/);
+    const keys = JSON.stringify(await (await fetchWorker("/admin/api/keys", { headers: { cookie } })).json());
+    expect(keys).not.toContain(made.key);
+    expect(keys).not.toContain('"hash"');
 
-    // ...but submitting it again from a browser that is already signed in just goes to the dashboard.
-    const again = await fetchWorker("/admin/login/verify", { ...form({ email: "owner@example.com", code }), headers: { cookie, "content-type": "application/x-www-form-urlencoded" } });
-    expect(again.headers.get("location")).toBe("/admin");
-    const loginPage = await fetchWorker("/admin/login", { headers: { cookie }, redirect: "manual" });
-    expect(loginPage.headers.get("location")).toBe("/admin");
+    // A used code can't be reused, but sending it again from a signed-in browser is fine.
+    expect((await fetchWorker("/admin/api/login/verify", json({ email: "owner@example.com", code }))).status).toBe(400);
+    expect((await fetchWorker("/admin/api/login/verify", json({ email: "owner@example.com", code }, { cookie }))).status).toBe(200);
+  });
+});
+
+describe("dashboard SPA", () => {
+  it("serves index.html for app routes and hashed files from the build", async () => {
+    for (const path of ["/admin", "/admin/", "/admin/login", "/admin/campaigns/cmp_x"]) {
+      const res = await fetchWorker(path);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("cache-control"), path).toBe("no-cache");
+      const html = await res.text();
+      expect(html, path).toContain('<div id="app"></div>');
+      expect(html).toMatch(/src="\/admin\/assets\/index-[\w-]+\.js"/);
+    }
+    const index = await (await fetchWorker("/admin")).text();
+    const js = index.match(/src="(\/admin\/assets\/index-[\w-]+\.js)"/)![1]!;
+    const asset = await fetchWorker(js);
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("cache-control")).toContain("immutable");
+    expect((await fetchWorker("/admin/api/nope", { headers: {} })).status).toBe(401);
   });
 });

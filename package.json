@@ -11,7 +11,10 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "build:app": "vite build app",
+    "dev:app": "vite app",
+    "pretest": "npm run build:app"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {
@@ -22,13 +25,21 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261210.1",
+    "@lucide/vue": "^1.91.0",
     "@ui-sdk/core": "^0.1.0-beta.25",
+    "@ui-sdk/vue": "^0.1.0-beta.25",
+    "@uispace/core": "^0.1.0",
     "@uispace/theme": "^0.1.0",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/runner": "~4.1.0",
     "@vitest/snapshot": "~4.1.0",
+    "animejs": "^5.0.1",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
+    "vite": "^7.3.8",
     "vitest": "~4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^4.6.5",
     "wrangler": "^4.173.1"
   },
   "private": true,

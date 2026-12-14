@@ -189,13 +189,12 @@ pub.get("/p/:publication", async (c) => {
 ${card({ title: "Subscribe", description: "Get every new issue by email. Unsubscribe in one click.", body: subscribeForm(p, base, "archive") })}
 ${card({
   title: "Past issues",
-  flush: true,
   body: issues.length
     ? html`<div class="pf-issues">${issues.map(
         (i) => html`<a class="pf-issue-link" href="${base}/p/${p.slug}/${i.slug}"><strong>${i.subject}</strong>
 <span class="pf-small pf-muted">${fmtDay(i.sentAt!)}${i.preheader ? ` · ${i.preheader}` : ""}</span></a>`,
       )}</div>`
-    : html`<div style="padding:0 20px 20px"><div data-slot="empty"><div data-slot="empty-media" aria-hidden="true">${icon("inbox", 24)}</div><div data-slot="empty-title">No issues yet</div><div data-slot="empty-description">Subscribe to get the first one.</div></div></div>`,
+    : html`<div><div data-slot="empty"><div data-slot="empty-media" aria-hidden="true">${icon("inbox", 24)}</div><div data-slot="empty-title">No issues yet</div><div data-slot="empty-description">Subscribe to get the first one.</div></div></div>`,
 })}
 </main></div>`,
     }),

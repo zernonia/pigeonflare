@@ -1,6 +1,8 @@
 import type { QueueMessage } from "./core/sending";
 
 export interface Env {
+  /** The built dashboard SPA (app/dist), served under /admin. */
+  ASSETS?: Fetcher;
   DB: D1Database;
   IMAGES: R2Bucket;
   EMAIL: SendEmail;

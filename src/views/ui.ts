@@ -1,5 +1,6 @@
-// uispace components as server-rendered markup. The look comes from @uispace/theme (served as
-// /assets/ui.<hash>.css); these helpers only write the data-slot markup the theme styles.
+// uispace components as server-rendered markup, for the public pages (archive, issue, confirm,
+// unsubscribe). The look comes from @uispace/theme (served as /assets/ui.<hash>.css); these helpers
+// only write the data-slot markup the theme styles. The dashboard is the Vue SPA in app/.
 import { html, raw, type Raw } from "./layout";
 
 type Part = Parameters<typeof html>[1];
@@ -56,94 +57,18 @@ export const button = (label: Part, o: ButtonOpts & { type?: "submit" | "button"
 export const linkButton = (href: string, label: Part, o: ButtonOpts = {}) =>
   html`<a${attrs({ ...btnAttrs(o), href, ...o.attrs })}>${btnInner(label, o)}</a>`;
 
-/** A one-button POST form, with an optional confirm() before it submits. */
-export const actionButton = (action: string, label: Part, o: ButtonOpts & { confirm?: string; hidden?: Record<string, string> } = {}) =>
-  html`<form method="post" action="${action}"${o.confirm ? html` onsubmit="return confirm(${JSON.stringify(o.confirm)})"` : ""}>${Object.entries(o.hidden ?? {}).map(
-    ([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`,
-  )}${button(label, o)}</form>`;
-
 // ---------- form controls ----------
 
 export const input = (a: Attrs) => html`<input${attrs({ "data-slot": "input", type: "text", ...a })}>`;
-export const textarea = (a: Attrs, value = "") => html`<textarea${attrs({ "data-slot": "textarea", ...a })}>${value}</textarea>`;
-
-export const select = (a: Attrs, options: { value: string; label?: string; selected?: boolean }[]) =>
-  html`<span data-slot="native-select"><select${attrs({ "data-slot": "native-select-field", ...a })}>${options.map(
-    (o) => html`<option value="${o.value}"${o.selected ? raw(" selected") : ""}>${o.label ?? o.value}</option>`,
-  )}</select></span>`;
-
-/** A labelled field: label, control, then a muted description under it. */
-export const field = (label: Part, control: Raw, hint?: Part) =>
-  html`<label data-slot="field"><span data-slot="field-label">${label}</span>${control}${hint ? html`<span data-slot="field-description">${hint}</span>` : ""}</label>`;
-
-/** A checkbox (or radio) with its label beside it. */
-export const check = (a: Attrs, label: Part, hint?: Part) =>
-  html`<label data-slot="field" data-orientation="horizontal" class="pf-check"><input${attrs({ type: "checkbox", ...a })}><span><span data-slot="field-label">${label}</span>${
-    hint ? html`<span data-slot="field-description">${hint}</span>` : ""
-  }</span></label>`;
-
 // ---------- display ----------
 
-export const card = (o: { title?: Part; description?: Part; action?: Raw; body?: Part; flush?: boolean; attrs?: Attrs }) =>
-  html`<section${attrs({ "data-slot": "card", "data-flush": o.flush ? "" : null, ...o.attrs })}>${
+/** Same markup as uispace's card component (registry/card). */
+export const card = (o: { title?: Part; description?: Part; action?: Raw; body?: Part; attrs?: Attrs }) =>
+  html`<div${attrs({ "data-slot": "card", ...o.attrs })}>${
     o.title || o.description || o.action
-      ? html`<header data-slot="card-header">${o.title ? html`<h2 data-slot="card-title">${o.title}</h2>` : ""}${
-          o.description ? html`<p data-slot="card-description">${o.description}</p>` : ""
-        }${o.action ? html`<div data-slot="card-action">${o.action}</div>` : ""}</header>`
+      ? html`<div data-slot="card-header">${o.title ? html`<div data-slot="card-title">${o.title}</div>` : ""}${
+          o.description ? html`<div data-slot="card-description">${o.description}</div>` : ""
+        }${o.action ? html`<div data-slot="card-action">${o.action}</div>` : ""}</div>`
       : ""
-  }${o.body !== undefined ? html`<div data-slot="card-content">${o.body}</div>` : ""}</section>`;
+  }${o.body !== undefined ? html`<div data-slot="card-content">${o.body}</div>` : ""}</div>`;
 
-export type BadgeVariant = "default" | "outline" | "solid" | "success" | "warning" | "destructive";
-export const badge = (label: Part, variant: BadgeVariant = "default") =>
-  html`<span data-slot="badge"${variant !== "default" ? html` data-variant="${variant}"` : ""}>${label}</span>`;
-
-const STATUS_TONE: Record<string, BadgeVariant> = {
-  active: "success",
-  sent: "success",
-  connected: "success",
-  ready: "success",
-  pending: "warning",
-  queued: "warning",
-  scheduled: "warning",
-  sending: "warning",
-  "not enabled": "warning",
-  bounced: "destructive",
-  complained: "destructive",
-  failed: "destructive",
-  paused: "destructive",
-  cancelled: "destructive",
-  revoked: "destructive",
-  draft: "outline",
-  unsubscribed: "default",
-};
-/** A status word as a badge, coloured by what it means. */
-export const statusBadge = (status: string) => badge(status, STATUS_TONE[status] ?? "default");
-
-export type AlertVariant = "default" | "info" | "success" | "warning" | "destructive";
-const ALERT_ICON: Record<AlertVariant, IconName> = { default: "info", info: "info", success: "check", warning: "alert", destructive: "alert" };
-export const alert = (variant: AlertVariant, body: Part, title?: Part) =>
-  html`<div data-slot="alert" data-variant="${variant}" role="${variant === "destructive" ? "alert" : "status"}"><span data-slot="alert-icon" aria-hidden="true">${icon(ALERT_ICON[variant])}</span>${
-    title ? html`<div data-slot="alert-title">${title}</div>` : ""
-  }<div data-slot="alert-description">${body}</div></div>`;
-
-export const stat = (label: Part, value: Part, tone?: "good" | "bad") =>
-  html`<article data-slot="stat-card"${tone ? html` data-tone="${tone}"` : ""}><p data-slot="stat-card-label">${label}</p><p data-slot="stat-card-value">${value}</p></article>`;
-
-export const empty = (o: { icon: IconName; title: Part; body?: Part; actions?: Raw }) =>
-  html`<div data-slot="empty"><div data-slot="empty-media" aria-hidden="true">${icon(o.icon, 24)}</div><div data-slot="empty-title">${o.title}</div>${
-    o.body ? html`<div data-slot="empty-description">${o.body}</div>` : ""
-  }${o.actions ? html`<div data-slot="empty-actions">${o.actions}</div>` : ""}</div>`;
-
-/** A table in the theme's table look. `rows` is already rendered <tr>s. */
-export const table = (head: Part[], rows: Raw[], emptyRow?: Part) =>
-  html`<div class="pf-table"><table data-slot="table"><thead><tr>${head.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}${
-    rows.length === 0 && emptyRow ? html`<tr><td colspan="${head.length}" class="pf-muted">${emptyRow}</td></tr>` : ""
-  }</tbody></table></div>`;
-
-export const kbd = (k: string) => html`<kbd data-slot="kbd">${k}</kbd>`;
-
-/** Page title row: heading, optional muted line under it, actions on the right. */
-export const pageHeader = (title: Part, o: { description?: Part; actions?: Part; back?: { href: string; label: string } } = {}) =>
-  html`<div class="pf-page-head">${o.back ? html`<a class="pf-back" href="${o.back.href}">${icon("arrowLeft", 14)}${o.back.label}</a>` : ""}<div class="pf-page-row"><div class="pf-page-title"><h1>${title}</h1>${
-    o.description ? html`<p class="pf-muted">${o.description}</p>` : ""
-  }</div>${o.actions ? html`<div class="pf-actions">${o.actions}</div>` : ""}</div></div>`;

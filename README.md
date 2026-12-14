@@ -212,7 +212,8 @@ Sending is slow on purpose. Email Service starts new accounts on a conservative 
 
 ```sh
 cp .dev.vars.example .dev.vars   # fill in the three values
-npm run dev                      # local D1, R2 and Queues; email is simulated and written to .wrangler/tmp/email
+npm run dev                      # builds the dashboard, then local D1, R2 and Queues; email is simulated
+npm run dev:app                  # optional: Vite with hot reload on :5173, proxying /admin/api to :8787
 npm run typecheck
 npm test                         # Vitest inside the Workers runtime (@cloudflare/vitest-plugin)
 # Optional: CF_API_BASE=http://127.0.0.1:<port> in .dev.vars points the Cloudflare client at a local mock API
@@ -222,14 +223,15 @@ The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http:
 
 **Mascot.** The envelope pigeon was drawn with the [ip-as-logo](https://github.com/s1dashu/ip-as-logo-skill) skill on GPT Image 2. The source art and its sizes are in `assets/mascot/`; `npm run mascot` embeds the favicon, UI and touch-icon sizes into `src/views/mascot.gen.ts`, served at `/assets/mascot-<size>.<hash>.png`.
 
-**UI.** Every page is server-rendered HTML styled by [uispace](https://uispace.dev)'s theme: `src/views/ui.ts` writes the `data-slot` markup for its components (button, input, native select, field, card, badge, alert, table, stat card, empty state, sidebar), and `src/views/layout.ts` adds Pigeonflare's own layer on top (brand colour, page layout, the bar chart). There is no client-side framework and no build step: `npm run css` flattens the parts of `@uispace/theme` the dashboard uses into `src/views/uispace.gen.ts` (commit it), which the Worker serves at `/assets/ui.<hash>.css` with a year-long cache. Light and dark follow the system. To build from a uispace checkout instead of the npm release: `UISPACE_THEME=../uispace/packages/theme npm run css`.
+**UI.** The dashboard (`/admin`) is a Vue 3 single-page app in `app/`, built with Vite and served from Workers static assets. It talks to a JSON API under `/admin/api` (`src/routes/admin.ts`). Every control comes from [uispace](https://uispace.dev): its Vue components in `app/src/components/uispace/` (copied from the uispace registry; behaviour lives in `@uispace/core`) and UI SDK's primitives from `@ui-sdk/vue`, all styled by `@uispace/theme`. Pages show uispace skeletons while they load. `wrangler deploy` builds the app first (the `build` step in `wrangler.jsonc`), so the Deploy button and Workers Builds need nothing extra. The public pages (archive, issues, confirm, unsubscribe) stay server-rendered HTML with the same theme, since they must work without JavaScript and be indexable. `npm run css` regenerates both theme files from `@uispace/theme`; to build from a uispace checkout instead of the npm release: `UISPACE_THEME=../uispace/packages/theme npm run css`.
 
 ```
 src/
   core/        plain functions shared by API, MCP, dashboard and queue (subscribers, campaigns, sending, email-events, auth, …)
   core/cloudflare.ts  connection (OAuth/token, encrypted), sending domains, event subscriptions, suppression sync, Access
   cf/api.ts    small typed Cloudflare REST client
-  views/       layout + uispace component helpers (ui.ts) + the generated theme CSS
+  views/       public pages: layout, uispace markup helpers (ui.ts), generated theme CSS
+app/           the dashboard SPA (Vue 3 + Vite): pages/, components/uispace/, lib/ (API client, session)
   routes/      thin adapters: api.ts (/v1), mcp.ts (/mcp), admin.ts + admin-cloudflare.ts (/admin), public.ts (forms, confirm, unsubscribe, archive, OAuth relay)
   senders/     Sender interface, CloudflareSender, SesSender (v1.1)
   db/schema.ts Drizzle schema → migrations/

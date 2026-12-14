@@ -167,10 +167,8 @@ describe("sending domains", () => {
       ["news.aigamevault.com", true],
     ]);
     const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
-    const page = await (await fetchWorker("/admin/settings", { headers: { cookie } })).text();
-    expect(page).toContain('name="from_domain"');
-    expect(page).toMatch(/<option value="news\.aigamevault\.com" selected>news\.aigamevault\.com<\/option>/);
-    expect(page).not.toMatch(/<option[^>]*>aigamevault\.com<\/option>/); // not enabled → not offered
+    const settings = (await (await fetchWorker("/admin/api/settings", { headers: { cookie } })).json()) as { sendingDomains: string[] };
+    expect(settings.sendingDomains).toEqual(["news.aigamevault.com"]); // aigamevault.com isn't enabled → not offered
   });
 
   it("sign-in codes fall back to an onboarded domain when SYSTEM_FROM_EMAIL is unset", async () => {
@@ -308,9 +306,9 @@ describe("Cloudflare Access sign-in", () => {
     expect(await verifyAccessJwt(ctx, await sign({ ...base, exp: 1, email: "owner@example.com" }))).toBeNull();
     expect(await verifyAccessJwt(ctx, good.slice(0, -4) + "AAAA")).toBeNull();
 
-    const dash = await fetchWorker("/admin", { headers: { "cf-access-jwt-assertion": good } });
-    expect(dash.status).toBe(200);
-    const stranger = await fetchWorker("/admin", { headers: { "cf-access-jwt-assertion": await sign({ ...base, email: "stranger@example.com" }) }, redirect: "manual" });
-    expect(stranger.status).toBe(303);
+    const dash = await fetchWorker("/admin/api/session", { headers: { "cf-access-jwt-assertion": good } });
+    expect(((await dash.json()) as { signedIn: boolean; email: string }).email).toBe("owner@example.com");
+    const stranger = await fetchWorker("/admin/api/overview", { headers: { "cf-access-jwt-assertion": await sign({ ...base, email: "stranger@example.com" }) } });
+    expect(stranger.status).toBe(401);
   });
 });

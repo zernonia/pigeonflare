@@ -6,6 +6,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
 
+  // The dashboard is a Vue SPA in app/. `wrangler deploy` builds it first (also on Workers Builds),
+  // and the Worker serves it under /admin (it runs first, so the API and auth come before any file).
+  "build": { "command": "npm run build:app", "watch_dir": "app/src" },
+  "assets": { "directory": "./app/dist", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+
   "vars": {
     // Optional: add "PUBLIC_URL": "https://news.example.com" to pin the origin used in email links.
     // Without it, Pigeonflare learns the origin from the first request it serves (e.g. your workers.dev URL).
