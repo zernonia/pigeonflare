@@ -1,5 +1,6 @@
 import { escapeHtml } from "../lib/util";
 import { UISPACE_CSS_HASH } from "./uispace.gen";
+import { MASCOT_HASH } from "./mascot.gen";
 
 /** Where the flattened @uispace/theme is served (immutable; the hash changes with the theme). */
 export const UISPACE_CSS_PATH = `/assets/ui.${UISPACE_CSS_HASH}.css`;
@@ -28,15 +29,11 @@ export function html(strings: TemplateStringsArray, ...values: Part[]): Raw {
   return new Raw(out);
 }
 
-export const PIGEON = raw(`<svg class="pigeon" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
-<ellipse cx="30" cy="40" rx="20" ry="14" fill="#8a94a6"/>
-<path d="M14 42c6-10 18-12 28-6-6 8-18 11-28 6z" fill="#6b7489"/>
-<circle cx="44" cy="22" r="10" fill="#9aa4b5"/>
-<path d="M40 30c4 3 8 5 10 10-6 0-10-3-12-6z" fill="#4fb3a1"/>
-<path d="M53 21l8 3-8 3z" fill="#f08c00"/>
-<circle cx="46" cy="20" r="2.4" fill="#fff"/><circle cx="46.6" cy="20" r="1.3" fill="#1f2328"/>
-<path d="M24 53l-2 6M32 54l1 6" stroke="#f08c00" stroke-width="2.4" stroke-linecap="round"/>
-</svg>`);
+/** The mascot (the envelope pigeon), served by the Worker from src/views/mascot.gen.ts. */
+export const mascotUrl = (size: 32 | 96 | 180 | 512) => `/assets/mascot-${size}.${MASCOT_HASH}.png`;
+export const mascot = (px = 28) => raw(`<img class="pf-mascot" src="${mascotUrl(96)}" width="${px}" height="${px}" alt="" aria-hidden="true">`);
+/** Kept for older imports: the mascot at its usual brand size. */
+export const PIGEON = mascot(28);
 
 // Pigeonflare's own layer on top of @uispace/theme: brand colour, page layout, and the few parts
 // the theme has no component for. Plain (unlayered) CSS, so it wins over the theme's layers.
@@ -142,6 +139,8 @@ iframe.pf-preview{width:100%;height:720px;border:1px solid var(--ui-border);bord
 .pf-site-head{display:flex;align-items:center;gap:12px;height:64px}
 a.pf-brand,.pf-brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:.9375rem;color:var(--ui-foreground);text-decoration:none}
 .pf-spacer{flex:1}
+.pf-mascot{flex:none;display:block;border-radius:30%;box-shadow:var(--us-inset),var(--us-shadow-sm)}
+.pf-center .pf-mascot-lg{width:56px;height:56px}
 .pf-site-main{padding:28px 0 72px;display:grid;gap:28px}
 .pf-subscribe{display:flex;gap:8px;flex-wrap:wrap}.pf-subscribe [data-slot="input"]{flex:1;min-width:200px}
 .pf-issues{display:grid}
@@ -162,7 +161,7 @@ export function page(opts: { title: string; body: Raw; head?: Raw; description?:
 <title>${escapeHtml(opts.title)}</title>
 ${opts.description ? `<meta name="description" content="${escapeHtml(opts.description)}">` : ""}
 ${opts.noindex ? `<meta name="robots" content="noindex">` : ""}
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(PIGEON.value)}">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="${mascotUrl(96)}"><link rel="apple-touch-icon" href="${mascotUrl(180)}">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="${UISPACE_CSS_PATH}"><style>${APP_CSS}</style>${opts.head?.value ?? ""}</head><body>${opts.body.value}</body></html>`;
 }
@@ -172,7 +171,7 @@ export function messagePage(title: string, inner: Raw, opts: { noindex?: boolean
   return page({
     title,
     noindex: opts.noindex ?? true,
-    body: html`<main class="pf-center"><section data-slot="card"><div class="pf-brand">${PIGEON}<span>${opts.brand ?? "Pigeonflare"}</span></div>
+    body: html`<main class="pf-center"><section data-slot="card"><div class="pf-brand">${mascot(36)}<span>${opts.brand ?? "Pigeonflare"}</span></div>
 <header data-slot="card-header"><h1 data-slot="card-title" style="font-size:1.25rem">${title}</h1></header><div data-slot="card-content" class="pf-stack">${inner}</div></section></main>`,
   });
 }

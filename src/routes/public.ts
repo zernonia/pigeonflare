@@ -9,7 +9,7 @@ import { addSubscriber, confirmSubscriber, findByConfirmToken, unsubscribe } fro
 import { renderCampaignDocument, fillPlaceholders } from "../core/render";
 import { AppError, escapeXml } from "../lib/util";
 import { decodeState, relayTarget } from "../core/cloudflare";
-import { html, messagePage, page, PIGEON, raw } from "../views/layout";
+import { html, mascot, mascotUrl, messagePage, page, raw } from "../views/layout";
 import { button, card, icon, input, linkButton } from "../views/ui";
 
 export const pub = new Hono<{ Bindings: Env }>();
@@ -162,7 +162,7 @@ ${button("Subscribe", { variant: "solid" })}</form><p class="pf-small pf-muted" 
 }
 
 function archiveHeader(p: Publication, base: string) {
-  return html`<header class="pf-site-head"><a class="pf-brand" href="${base}/p/${p.slug}">${PIGEON}<span>${p.name}</span></a><span class="pf-spacer"></span>
+  return html`<header class="pf-site-head"><a class="pf-brand" href="${base}/p/${p.slug}">${mascot(30)}<span>${p.name}</span></a><span class="pf-spacer"></span>
 ${linkButton(`${base}/p/${p.slug}/rss.xml`, "RSS", { variant: "ghost", size: "sm", icon: "rss" })}</header>`;
 }
 
@@ -183,7 +183,7 @@ pub.get("/p/:publication", async (c) => {
     page({
       title: `${p.name} — archive`,
       description: p.description || `Past issues of ${p.name}`,
-      head: raw(`<link rel="alternate" type="application/rss+xml" title="${escapeXml(p.name)}" href="${base}/p/${p.slug}/rss.xml"><link rel="canonical" href="${base}/p/${p.slug}">`),
+      head: raw(`<link rel="alternate" type="application/rss+xml" title="${escapeXml(p.name)}" href="${base}/p/${p.slug}/rss.xml"><link rel="canonical" href="${base}/p/${p.slug}"><meta property="og:title" content="${escapeXml(p.name)}"><meta property="og:image" content="${base}${mascotUrl(512)}"><meta name="twitter:card" content="summary">`),
       body: html`<div class="pf-site">${archiveHeader(p, base)}<main class="pf-site-main">
 <div class="pf-stack" style="gap:8px"><h1>${p.name}</h1>${p.description ? html`<p class="pf-muted" style="font-size:1rem">${p.description}</p>` : ""}</div>
 ${card({ title: "Subscribe", description: "Get every new issue by email. Unsubscribe in one click.", body: subscribeForm(p, base, "archive") })}
@@ -243,7 +243,7 @@ pub.get("/p/:publication/:slug", async (c) => {
   const url = `${base}/p/${p.slug}/${issue.slug}`;
   const desc = issue.preheader || `An issue of ${p.name}`;
   const head = raw(
-    `<link rel="canonical" href="${url}"><meta property="og:type" content="article"><meta property="og:title" content="${escapeXml(issue.subject)}"><meta property="og:description" content="${escapeXml(desc)}"><meta property="og:url" content="${url}">${firstImg ? `<meta property="og:image" content="${firstImg}"><meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}<link rel="alternate" type="application/rss+xml" href="${base}/p/${p.slug}/rss.xml">`,
+    `<link rel="canonical" href="${url}"><meta property="og:type" content="article"><meta property="og:title" content="${escapeXml(issue.subject)}"><meta property="og:description" content="${escapeXml(desc)}"><meta property="og:url" content="${url}">${firstImg ? `<meta property="og:image" content="${firstImg}"><meta name="twitter:card" content="summary_large_image">` : `<meta property="og:image" content="${base}${mascotUrl(512)}"><meta name="twitter:card" content="summary">`}<link rel="alternate" type="application/rss+xml" href="${base}/p/${p.slug}/rss.xml">`,
   );
   return c.html(
     page({

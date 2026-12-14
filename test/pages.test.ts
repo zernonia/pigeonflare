@@ -35,6 +35,21 @@ describe("uispace theme", () => {
   });
 });
 
+describe("mascot", () => {
+  it("serves the mascot PNGs and favicon that pages link to", async () => {
+    const { mascotUrl } = await import("../src/views/layout");
+    const page = await (await fetchWorker("/")).text();
+    expect(page).toContain(`src="${mascotUrl(96)}"`);
+    const png = await fetchWorker(mascotUrl(96));
+    expect(png.status).toBe(200);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    expect(png.headers.get("cache-control")).toContain("immutable");
+    expect([...new Uint8Array(await png.arrayBuffer()).slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    expect((await fetchWorker("/favicon.ico")).headers.get("content-type")).toBe("image/x-icon");
+    expect((await fetchWorker(mascotUrl(96).replace("96", "77"))).status).toBe(404);
+  });
+});
+
 describe("public archive", () => {
   it("lists sent issues, renders an issue with OG tags, and serves RSS + sitemap", async () => {
     const { ctx, pub } = await setupPublication();

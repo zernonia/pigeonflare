@@ -10,10 +10,25 @@ import { pub } from "./routes/public";
 import { html, messagePage, UISPACE_CSS_PATH } from "./views/layout";
 import { linkButton } from "./views/ui";
 import { UISPACE_CSS } from "./views/uispace.gen";
+import { FAVICON_ICO, MASCOT_HASH, MASCOT_PNG } from "./views/mascot.gen";
+
+const bytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
 import { ensureMigrated } from "./db/migrate";
 import { ensureAppSecret } from "./lib/app-secret";
 
 const app = new Hono<{ Bindings: Env }>();
+
+// The mascot: hashed PNGs cached for a year, plus /favicon.ico for browsers that ask for it.
+app.get("/assets/:file{mascot-[0-9]+\\.[a-f0-9]+\\.png}", (c) => {
+  const [, size, hash] = c.req.param("file").match(/^mascot-(\d+)\.([a-f0-9]+)\.png$/)!;
+  const png = MASCOT_PNG[Number(size)];
+  if (!png) return c.notFound();
+  return c.body(bytes(png), 200, {
+    "content-type": "image/png",
+    "cache-control": hash === MASCOT_HASH ? "public, max-age=31536000, immutable" : "public, max-age=300",
+  });
+});
+app.get("/favicon.ico", (c) => c.body(bytes(FAVICON_ICO), 200, { "content-type": "image/x-icon", "cache-control": "public, max-age=86400" }));
 
 // The uispace theme, before the DB middleware: it needs nothing but the bundle. The current hash
 // is cached for a year; an old hash (a page cached across a deploy) still gets today's CSS.

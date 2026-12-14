@@ -36,7 +36,7 @@ import {
   unsubscribe,
 } from "../core/subscribers";
 import { AppError } from "../lib/util";
-import { html, messagePage, page, PIGEON, raw, type Raw } from "../views/layout";
+import { html, mascot, messagePage, page, raw, type Raw } from "../views/layout";
 import {
   actionButton,
   alert,
@@ -97,7 +97,7 @@ function shell(c: C, title: string, active: string, body: Raw) {
       title: `${title} · Pigeonflare`,
       noindex: true,
       body: html`<div class="pf-app"><aside data-slot="sidebar">
-<div data-slot="sidebar-head"><a data-slot="sidebar-brand" class="pf-brand" href="/admin">${PIGEON}<b>Pigeonflare</b></a></div>
+<div data-slot="sidebar-head"><a data-slot="sidebar-brand" class="pf-brand" href="/admin">${mascot(30)}<b>Pigeonflare</b></a></div>
 <div class="pf-pub">${
         pubs.length > 1
           ? html`<form method="post" action="/admin/switch">${select(

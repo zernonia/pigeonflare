@@ -1,20 +1,16 @@
-# 🐦 Pigeonflare
+<p align="center"><img src="docs/hero.png" alt="Pigeonflare: the open-source newsletter that runs entirely in your Cloudflare account" width="100%"></p>
+
+# Pigeonflare
 
 An open-source newsletter app that runs entirely on Cloudflare: Workers, D1, Queues, R2 and Email Service. One Worker per install, near-zero cost, and built to be driven by AI agents through a REST API and an MCP server.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/zernonia/pigeonflare)
 
-| Dashboard | Campaign editor with live preview |
-| --- | --- |
-| ![Dashboard](docs/dashboard.png) | ![Campaign](docs/campaign.png) |
+<p align="center"><img src="docs/screens.png" alt="The dashboard in light mode and a sent campaign with its email preview in dark mode" width="100%"></p>
 
-| The email, on a phone | The public archive, on a phone |
-| --- | --- |
-| <img src="docs/email-mobile.png" width="300"> | <img src="docs/archive-mobile.png" width="300"> |
+<p align="center"><img src="docs/how.png" alt="How it works: collect signups, write in Markdown, send through a queue, and keep the list clean with bounce events and suppression sync" width="100%"></p>
 
-| Connected to Cloudflare: domains, bounce events, suppression sync, Access |
-| --- |
-| ![Cloudflare](docs/cloudflare.png) |
+<p align="center"><img src="docs/phones.png" alt="On a phone: the email, the public archive and an issue page" width="100%"></p>
 
 ## What you get
 
@@ -22,7 +18,7 @@ An open-source newsletter app that runs entirely on Cloudflare: Workers, D1, Que
 - **Confirmed opt-in**: single-use links. Opening the link shows a button; only the POST confirms, so email scanners that open links don't subscribe people by accident.
 - **One-click unsubscribe**: `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058, as Gmail and Yahoo require), plus a footer link.
 - **Campaigns** from Markdown or HTML. Markdown renders to email-safe HTML with inline styles, and a plain-text part is generated.
-- **Queue-based sending**: one email per subscriber (never BCC), throttled, with retries and backoff for rate and daily limits. Exactly-once is enforced in the database (see [Sending](#sending)).
+- **Queue-based sending**: one email per subscriber (never BCC), throttled, with retries and backoff for rate and daily limits. Each send is claimed in the database before it goes out, so nobody gets two copies (see [Sending](#sending)).
 - **Bounces and complaints** from Email Service events suppress addresses automatically. The campaign pauses itself if bounces pass 5% or complaints pass 0.1%.
 - **Public archive** at `/p/<publication>` with per-issue pages, Open Graph tags, RSS and a sitemap.
 - **Dashboard**: subscribers (search, CSV import/export, GDPR erase), campaigns, settings, API keys, activity log. Sign-in is by emailed code. There are no passwords.
@@ -131,6 +127,8 @@ npx wrangler queues subscription create pigeonflare-email-events \
 
 Hard bounces and spam complaints then mark the subscriber, add a suppression row, log an event and feed the auto-pause rails. Soft bounces are only logged. (Cloudflare also suppresses these addresses on its own side; Pigeonflare keeps its own list so they're never selected again, even after a re-import.)
 
+<p align="center"><img src="docs/cloudflare.png" alt="The Cloudflare page: sending domains, bounce and complaint events, suppression sync and dashboard sign-in" width="100%"></p>
+
 ### 5. Collect subscribers
 
 Paste the snippet from **Settings → Embeddable form** into your site:
@@ -184,6 +182,8 @@ curl https://pigeonflare.<you>.workers.dev/v1/subscribers \
 
 ## MCP server
 
+<p align="center"><img src="docs/agents.png" alt="Connect Claude Code with one command; an agent drafts the issue and sends you a test, and scheduling needs confirm: true" width="100%"></p>
+
 Streamable HTTP at `/mcp`, same keys and scopes as the API. Tools: `add_subscriber`, `list_subscribers`, `subscriber_stats`, `create_campaign`, `update_campaign`, `send_test`, `schedule_campaign`, `cancel_campaign`, `get_campaign`. A key only sees the tools its scopes allow.
 
 ```sh
@@ -219,6 +219,8 @@ npm test                         # Vitest inside the Workers runtime (@cloudflar
 ```
 
 The cron doesn't fire on its own in `wrangler dev`. Trigger it with `curl "http://localhost:8787/cdn-cgi/handler/scheduled"` (run dev with `--test-scheduled`). Schema changes: edit `src/db/schema.ts`, run `npm run db:generate` (writes `migrations/` and embeds them in `src/db/migrations.gen.ts`), and commit both. Deployed Workers apply pending migrations on their own; `wrangler d1 migrations apply` still works and shares the same `d1_migrations` table.
+
+**Mascot.** The envelope pigeon was drawn with the [ip-as-logo](https://github.com/s1dashu/ip-as-logo-skill) skill on GPT Image 2. The source art and its sizes are in `assets/mascot/`; `npm run mascot` embeds the favicon, UI and touch-icon sizes into `src/views/mascot.gen.ts`, served at `/assets/mascot-<size>.<hash>.png`.
 
 **UI.** Every page is server-rendered HTML styled by [uispace](https://uispace.dev)'s theme: `src/views/ui.ts` writes the `data-slot` markup for its components (button, input, native select, field, card, badge, alert, table, stat card, empty state, sidebar), and `src/views/layout.ts` adds Pigeonflare's own layer on top (brand colour, page layout, the bar chart). There is no client-side framework and no build step: `npm run css` flattens the parts of `@uispace/theme` the dashboard uses into `src/views/uispace.gen.ts` (commit it), which the Worker serves at `/assets/ui.<hash>.css` with a year-long cache. Light and dark follow the system. To build from a uispace checkout instead of the npm release: `UISPACE_THEME=../uispace/packages/theme npm run css`.
 
