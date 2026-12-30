@@ -31,7 +31,8 @@ watch(() => [route.query.ok, route.query.err], ([ok, err]) => {
 
 <template>
   <RouterView v-if="route.meta.public" />
-  <AppShell v-else-if="session.ready"><RouterView :key="route.fullPath" /></AppShell>
+  <!-- Keyed by newsletter too, so switching reloads the page even when the URL stays the same. -->
+  <AppShell v-else-if="session.ready"><RouterView :key="`${session.publication?.id}:${route.fullPath}`" /></AppShell>
   <Toaster class="pf-toaster" />
   <ConfirmHost />
 </template>
