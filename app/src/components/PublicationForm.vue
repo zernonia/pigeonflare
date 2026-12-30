@@ -27,6 +27,7 @@ const f = reactive({
   webhookUrl: p?.webhookUrl ?? "",
   sender: p?.sender ?? "cloudflare",
   doubleOptIn: p?.doubleOptIn ?? true,
+  archiveEnabled: p?.archiveEnabled ?? true,
 });
 const picker = computed(() => props.domains.length > 0);
 const domainOptions = computed(() => {
@@ -83,6 +84,10 @@ function submit() {
         <Switch v-model="f.doubleOptIn"><SwitchThumb /></Switch>
       </Field>
     </div>
+    <Field data-variant="card">
+      <div class="pf-stack-sm" style="gap: 2px"><FieldLabel>Public archive</FieldLabel><FieldDescription>Lists past issues, with RSS and a sitemap. When off, the archive goes to your website, or shows "Not found" if you haven't set one. "View in browser" links in emails keep working.</FieldDescription></div>
+      <Switch v-model="f.archiveEnabled"><SwitchThumb /></Switch>
+    </Field>
     <div><Button type="submit" data-variant="solid" :disabled="busy">{{ submitLabel }}</Button></div>
   </form>
 </template>

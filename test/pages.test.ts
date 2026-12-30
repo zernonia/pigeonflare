@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { captureEmail, captureQueue, fetchWorker, seedActive, setupPublication } from "./helpers";
-import { createCampaign, scheduleCampaign } from "../src/core/campaigns";
+import { api, captureEmail, captureQueue, fetchWorker, seedActive, setupPublication, testEnv } from "./helpers";
+import { makeSession } from "../src/core/auth";
+import { getPublication, updatePublication } from "../src/core/publications";
+import { createCampaign, getCampaign, scheduleCampaign } from "../src/core/campaigns";
 import { handleQueueMessage } from "../src/core/sending";
 import { htmlToText, markdownToHtml } from "../src/core/render";
 
@@ -81,6 +83,97 @@ describe("public archive", () => {
 
     const sitemap = await (await fetchWorker("/sitemap.xml")).text();
     expect(sitemap).toContain(`/p/${pub.slug}/${c.slug}</loc>`);
+  });
+
+  it("hides a single campaign from the list, RSS and sitemap, but not from its own link", async () => {
+    const { ctx, pub, key } = await setupPublication();
+    await seedActive(ctx, pub.id, 1);
+    const q = captureQueue();
+    captureEmail();
+    const shown = await createCampaign(ctx, pub.id, { subject: "Shown issue", markdown: "Hello" });
+    const c = await createCampaign(ctx, pub.id, { subject: "Hidden issue", markdown: "Hello" });
+    const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
+    const setHidden = async (hidden: unknown, id = c.id) =>
+      (await fetchWorker(`/admin/api/campaigns/${id}/visibility`, { method: "POST", headers: { cookie, "content-type": "application/json", origin: "https://pigeonflare.test" }, body: JSON.stringify({ hidden }) })).status;
+    const listed = async (slug: string) => {
+      const [list, rss, sitemap] = await Promise.all([`/p/${pub.slug}`, `/p/${pub.slug}/rss.xml`, "/sitemap.xml"].map(async (u) => (await fetchWorker(u)).text()));
+      return [list, rss, sitemap].map((t) => t!.includes(`/p/${pub.slug}/${slug}`));
+    };
+
+    // Can be set before sending, and sticks once sent.
+    expect(await setHidden(true)).toBe(200);
+    for (const x of [shown, c]) await scheduleCampaign(ctx, pub.id, x.id, { now: true });
+    while (q.length) await handleQueueMessage(ctx, q.shift()!, 1);
+    expect((await getCampaign(ctx, pub.id, c.id)).status).toBe("sent");
+    expect(await listed(c.slug)).toEqual([false, false, false]);
+    expect(await listed(shown.slug)).toEqual([true, true, true]);
+
+    const issue = await fetchWorker(`/p/${pub.slug}/${c.slug}`);
+    expect(issue.status).toBe(200);
+    expect(await issue.text()).toContain('<meta name="robots" content="noindex">');
+    expect(await (await fetchWorker(`/p/${pub.slug}/${shown.slug}`)).text()).not.toContain("noindex");
+    const viaApi = (await (await api("/v1/campaigns", key)).json()) as { data: { id: string; hidden: boolean }[] };
+    expect(viaApi.data.find((x) => x.id === c.id)!.hidden).toBe(true);
+
+    expect(await setHidden("yes")).toBe(400);
+    const other = await setupPublication();
+    const foreign = await createCampaign(other.ctx, other.pub.id, { subject: "Not yours", markdown: "x" });
+    expect(await setHidden(true, foreign.id)).toBe(404);
+
+    expect(await setHidden(false)).toBe(200);
+    expect(await listed(c.slug)).toEqual([true, true, true]);
+  });
+
+  it("when turned off, redirects the list to the website and keeps issues reachable only by link", async () => {
+    const { ctx, pub } = await setupPublication();
+    const other = await setupPublication();
+    await seedActive(ctx, pub.id, 1);
+    const q = captureQueue();
+    const mail = captureEmail();
+    const c = await createCampaign(ctx, pub.id, { subject: "Quiet issue", markdown: "Hello" });
+    await updatePublication(ctx, pub.id, { archiveEnabled: false });
+    await scheduleCampaign(ctx, pub.id, c.id, { now: true });
+    while (q.length) await handleQueueMessage(ctx, q.shift()!, 1);
+    const get = (path: string) => fetchWorker(path, { redirect: "manual" });
+
+    const list = await get(`/p/${pub.slug}`);
+    expect(list.status).toBe(302);
+    expect(list.headers.get("location")).toBe("https://aigamevault.com/");
+    expect(list.headers.get("cache-control")).toBe("no-store");
+    expect((await get(`/p/${pub.slug}/rss.xml`)).status).toBe(404);
+
+    // The email's "View in browser" link still opens, without leading back to the archive.
+    expect(mail.sent[0]!.html).toContain(`/p/${pub.slug}/${c.slug}`);
+    const issue = await get(`/p/${pub.slug}/${c.slug}`);
+    expect(issue.status).toBe(200);
+    const page = await issue.text();
+    expect(page).toContain('<meta name="robots" content="noindex">');
+    expect(page).not.toContain("rss.xml");
+    expect(page).not.toContain(`href="https://pigeonflare.test/p/${pub.slug}"`);
+
+    const sitemap = await (await get("/sitemap.xml")).text();
+    expect(sitemap).not.toContain(`/p/${pub.slug}`);
+    expect(sitemap).toContain(`/p/${other.pub.slug}</loc>`);
+
+    // No website, or one that points back at the archive: not found instead of a redirect loop.
+    for (const websiteUrl of [null, `https://pigeonflare.test/p/${pub.slug}`]) {
+      await updatePublication(ctx, pub.id, { websiteUrl });
+      expect((await get(`/p/${pub.slug}`)).status).toBe(404);
+    }
+
+    // Saving settings without the field leaves it off; turning it on brings everything back.
+    const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
+    const save = (extra: object) =>
+      fetchWorker("/admin/api/settings", {
+        method: "PUT",
+        headers: { cookie, "content-type": "application/json", origin: "https://pigeonflare.test" },
+        body: JSON.stringify({ name: pub.name, fromEmail: pub.fromEmail, footerAddress: pub.footerAddress, ...extra }),
+      });
+    expect((await save({})).status).toBe(200);
+    expect((await getPublication(ctx, pub.id)).archiveEnabled).toBe(false);
+    expect((await save({ archiveEnabled: true })).status).toBe(200);
+    expect((await get(`/p/${pub.slug}`)).status).toBe(200);
+    expect((await get(`/p/${pub.slug}/rss.xml`)).status).toBe(200);
   });
 });
 

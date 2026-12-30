@@ -86,6 +86,7 @@ export async function campaignView(ctx: Ctx, c: Campaign, withCounts = true) {
     scheduledAt: c.scheduledAt ? new Date(c.scheduledAt).toISOString() : null,
     sentAt: c.sentAt ? new Date(c.sentAt).toISOString() : null,
     pausedReason: c.pausedReason,
+    hidden: c.hidden,
     createdBy: c.createdBy,
     createdAt: new Date(c.createdAt).toISOString(),
     archiveUrl: await archiveUrl(ctx, pub.slug, c.slug),
@@ -126,6 +127,7 @@ export async function createCampaign(ctx: Ctx, publicationId: string, input: Cam
     segment: cleanSegment(input.segment),
     scheduledAt: null,
     sentAt: null,
+    hidden: false,
     fanoutComplete: false,
     pausedReason: null,
     railsBaseline: null,
@@ -243,6 +245,16 @@ export async function resumeCampaign(ctx: Ctx, publicationId: string, id: string
   await audit(ctx, publicationId, "campaign.resume", id);
   // Fan-out keeps running while paused; only the queued sends need re-enqueuing.
   await resumeQueuedSends(ctx, id);
+  return getCampaign(ctx, publicationId, id);
+}
+
+/** Show or hide a campaign in the public archive. Allowed in any state: it never changes what is sent. */
+export async function setCampaignHidden(ctx: Ctx, publicationId: string, id: string, hidden: unknown) {
+  if (typeof hidden !== "boolean") throw badRequest("hidden must be true or false");
+  const c = await getCampaign(ctx, publicationId, id);
+  if (c.hidden === hidden) return c;
+  await ctx.db.update(campaigns).set({ hidden, updatedAt: now() }).where(eq(campaigns.id, id));
+  await audit(ctx, publicationId, hidden ? "campaign.hide" : "campaign.show", id);
   return getCampaign(ctx, publicationId, id);
 }
 

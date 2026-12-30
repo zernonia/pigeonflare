@@ -20,7 +20,7 @@ An open-source newsletter app that runs entirely on Cloudflare: Workers, D1, Que
 - **Campaigns** from Markdown or HTML. Markdown renders to email-safe HTML with inline styles, and a plain-text part is generated.
 - **Queue-based sending**: one email per subscriber (never BCC), throttled, with retries and backoff for rate and daily limits. Each send is claimed in the database before it goes out, so nobody gets two copies (see [Sending](#sending)).
 - **Bounces and complaints** from Email Service events suppress addresses automatically. The campaign pauses itself if bounces pass 5% or complaints pass 0.1%.
-- **Public archive** at `/p/<publication>` with per-issue pages, Open Graph tags, RSS and a sitemap.
+- **Public archive** at `/p/<publication>` with per-issue pages, Open Graph tags, RSS and a sitemap. Turn it off per newsletter in Settings: the list redirects to your website, and issue pages stay reachable only by link. Single campaigns can be hidden from it too.
 - **Dashboard**: subscribers (search, CSV import/export, GDPR erase), campaigns, settings, API keys, activity log. Sign-in is by emailed code. There are no passwords.
 - **Agent-first**: scoped API keys, `/v1` REST and an MCP server at `/mcp`. The API, MCP and dashboard call the same core functions, and every write lands in `audit_log`.
 - **Talks to Cloudflare for you**: connect your account (OAuth or an API token) and the dashboard lists your onboarded sending domains, connects bounce and complaint events in one click, syncs suppressions both ways, and can put the dashboard behind Cloudflare Access.
@@ -161,7 +161,7 @@ Create a key in **API keys**. JSON in and out, `Authorization: Bearer <key>`. Er
 | GET | `/v1/subscribers/:id` | `read` | One subscriber |
 | DELETE | `/v1/subscribers/:id` | `subscribers:write` | Unsubscribe (not erase) |
 | POST | `/v1/subscribers/:id/erase` | `subscribers:write` | GDPR erase; keeps only a hashed suppression |
-| GET | `/v1/campaigns?status=` | `read` | List campaigns (for rendering the archive on your own site) |
+| GET | `/v1/campaigns?status=` | `read` | List campaigns (for rendering the archive on your own site; skip those with `hidden: true`) |
 | POST | `/v1/campaigns` | `campaigns:write` | Create a draft: `{ subject, preheader?, markdown \| html, slug?, segment?: { tags } }` |
 | GET | `/v1/campaigns/:id` | `read` | Status and counts: queued, sent, failed, bounced, complained |
 | PATCH | `/v1/campaigns/:id` | `campaigns:write` | Edit a draft |

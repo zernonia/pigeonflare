@@ -4,6 +4,7 @@ import Card from "../components/uispace/card.vue";
 import Empty from "../components/uispace/empty.vue";
 import PageHeader from "../components/PageHeader.vue";
 import LinkButton from "../components/LinkButton.vue";
+import Badge from "../components/uispace/badge.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import TableSkeleton from "../components/TableSkeleton.vue";
 import ErrorState from "../components/ErrorState.vue";
@@ -34,7 +35,7 @@ const when = (r: any) => (r.status === "sent" ? fmtDate(r.sentAt) : r.scheduledA
         <tbody>
           <tr v-for="r in data.data" :key="r.id">
             <td><RouterLink class="pf-cell-link" :to="`/campaigns/${r.id}`">{{ r.subject }}</RouterLink></td>
-            <td><StatusBadge :status="r.status" /></td>
+            <td><span class="pf-row" style="gap: 6px"><StatusBadge :status="r.status" /><Badge v-if="r.hidden" variant="outline">hidden</Badge></span></td>
             <td class="pf-small pf-muted pf-nowrap">{{ when(r) }}</td>
             <td class="pf-mono">{{ r.createdBy }}</td>
           </tr>

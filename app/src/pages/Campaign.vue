@@ -3,12 +3,15 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { MailIcon, SendIcon } from "@lucide/vue";
 import { Button } from "@ui-sdk/vue/button";
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/vue/field";
 import { Input } from "@ui-sdk/vue/input";
+import { Switch, SwitchThumb } from "@ui-sdk/vue/switch";
 import Card from "../components/uispace/card.vue";
 import Alert from "../components/uispace/alert.vue";
 import StatCard from "../components/uispace/stat-card.vue";
 import Skeleton from "../components/uispace/skeleton.vue";
 import PageHeader from "../components/PageHeader.vue";
+import Badge from "../components/uispace/badge.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import StatsSkeleton from "../components/StatsSkeleton.vue";
 import ErrorState from "../components/ErrorState.vue";
@@ -50,6 +53,10 @@ const resume = () => act(() => post(`/campaigns/${id}/resume`), "Resumed.");
 async function cancel() {
   if (await confirm({ title: "Cancel this campaign?", description: "Anything not sent yet won't go out.", action: "Cancel campaign", destructive: true })) act(() => post(`/campaigns/${id}/cancel`), "Cancelled.");
 }
+const showInArchive = computed({
+  get: () => !data.value?.hidden,
+  set: (show) => { act(() => post(`/campaigns/${id}/visibility`, { hidden: !show }), show ? "Shown in the archive." : "Hidden from the archive."); },
+});
 async function remove() {
   if (!(await confirm({ title: "Delete this draft?", action: "Delete", destructive: true }))) return;
   if (await run(() => del(`/campaigns/${id}`), "Draft deleted.")) router.push("/campaigns");
@@ -67,6 +74,7 @@ const whenLine = computed(() => {
     <template #title><span v-if="data">{{ data.subject }}</span><span v-else data-slot="skeleton" class="pf-bar pf-bar-lg" style="width: 420px; max-width: 100%; display: inline-block"></span></template>
     <div v-if="data" class="pf-row" style="gap: 8px">
       <StatusBadge :status="data.status" />
+      <Badge v-if="data.hidden" variant="outline">hidden</Badge>
       <span class="pf-small">By <span class="pf-mono">{{ data.createdBy }}</span> · {{ whenLine }}<template v-if="data.status === 'sent'"> · <a :href="data.archiveUrl">archive page</a></template></span>
     </div>
     <template v-if="data" #actions>
@@ -113,6 +121,13 @@ const whenLine = computed(() => {
             </div>
           </Skeleton>
         </Card>
+        <Field v-if="data && data.status !== 'cancelled'" data-variant="card">
+          <div class="pf-stack-sm" style="gap: 2px">
+            <FieldLabel>Show in archive</FieldLabel>
+            <FieldDescription>When off, this campaign is left out of the archive page, RSS and sitemap. Its "View in browser" link keeps working.<template v-if="!session.publication?.archiveEnabled"> The archive is off for this newsletter, so nothing is listed right now.</template></FieldDescription>
+          </div>
+          <Switch v-model="showInArchive" :disabled="busy"><SwitchThumb /></Switch>
+        </Field>
         <Card v-if="editable">
           <template #title>Edit</template>
           <CampaignForm :initial="data" :busy="busy" @submit="save" />
