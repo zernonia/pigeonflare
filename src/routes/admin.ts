@@ -34,6 +34,7 @@ import {
   getSubscriber,
   importSubscribersCsv,
   listSubscribers,
+  listSubscriberTags,
   subscriberView,
   unsubscribe,
 } from "../core/subscribers";
@@ -216,12 +217,16 @@ api.get("/overview", async (c) => {
 api.get("/subscribers", async (c) => {
   const r = await listSubscribers(c.get("ctx"), P(c).id, {
     status: c.req.query("status") || null,
+    tag: c.req.query("tag") || null,
     q: c.req.query("q") || null,
     cursor: c.req.query("cursor"),
     limit: Math.min(100, Number(c.req.query("limit")) || 50),
   });
   return ok(c, { data: r.data, nextCursor: r.nextCursor });
 });
+
+// Before /subscribers/:id, which would otherwise match it.
+api.get("/subscribers/tags", async (c) => ok(c, { data: await listSubscriberTags(c.get("ctx"), P(c).id) }));
 
 api.post("/subscribers", async (c) => {
   const f = await readJson(c);

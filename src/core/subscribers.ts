@@ -247,6 +247,8 @@ export async function eraseSubscriber(ctx: Ctx, publicationId: string, id: strin
 
 export interface ListOptions {
   status?: string | null;
+  /** Exact tag name. */
+  tag?: string | null;
   q?: string | null;
   cursor?: string | null;
   limit?: number;
@@ -260,6 +262,7 @@ export async function listSubscribers(ctx: Ctx, publicationId: string, opts: Lis
     if (!(subscriberStatuses as readonly string[]).includes(opts.status)) throw badRequest("unknown status");
     conds.push(eq(subscribers.status, opts.status as SubscriberStatus));
   }
+  if (opts.tag) conds.push(sql`EXISTS (SELECT 1 FROM json_each(${subscribers.tags}) WHERE json_each.value = ${opts.tag})`);
   if (opts.q) conds.push(like(subscribers.email, `%${opts.q.toLowerCase().replace(/[%_]/g, "")}%`));
   if (opts.cursor) {
     const [ts, id] = opts.cursor.split(".");
@@ -278,6 +281,14 @@ export async function listSubscribers(ctx: Ctx, publicationId: string, opts: Lis
     data: page.map(subscriberView),
     nextCursor: rows.length > limit && last ? `${last.createdAt}.${last.id}` : null,
   };
+}
+
+/** Every tag in use on the publication's subscribers, A to Z. */
+export async function listSubscriberTags(ctx: Ctx, publicationId: string): Promise<string[]> {
+  const rows = await ctx.db.all<{ tag: string }>(
+    sql`SELECT DISTINCT j.value AS tag FROM subscribers s, json_each(s.tags) j WHERE s.publication_id = ${publicationId} ORDER BY j.value COLLATE NOCASE, j.value`,
+  );
+  return rows.map((r) => r.tag);
 }
 
 // ---------- CSV ----------

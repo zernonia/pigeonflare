@@ -31,6 +31,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .pf-spark-gap { display: block; height: 64px; }
 .pf-bar { display: block; height: 0.8rem; }
 .pf-bar-lg { height: 1.75rem; margin: 4px 0; }
+/* Let wide titles (tabs plus filters) wrap inside the card on phones. */
+[data-slot="card-title"] { min-width: 0; }
 .pf-table { overflow-x: auto; }
 [data-slot="card"] > [data-slot="card-content"] > .pf-table [data-slot="table"] { box-shadow: none; }
 .pf-num { text-align: end; font-variant-numeric: tabular-nums; }

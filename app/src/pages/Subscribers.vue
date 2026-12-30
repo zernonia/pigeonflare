@@ -18,14 +18,15 @@ import { api, post } from "../lib/api";
 import { session } from "../lib/session";
 import { fmtDate, useAction, useLoad } from "../lib/use";
 
-const filter = reactive({ q: "", status: "" });
+const filter = reactive({ q: "", status: "", tag: "" });
 const cursor = ref<string | null>(null);
 const pages = ref<string[]>([]);
 const tabs = [{ id: "", label: "All" }, ...["active", "pending", "unsubscribed", "bounced", "complained"].map((s) => ({ id: s, label: s[0]!.toUpperCase() + s.slice(1) }))];
 
 const { data, loading, error, reload } = useLoad(() =>
-  api(`/subscribers?${new URLSearchParams({ ...(filter.q ? { q: filter.q } : {}), ...(filter.status ? { status: filter.status } : {}), ...(cursor.value ? { cursor: cursor.value } : {}) })}`),
+  api(`/subscribers?${new URLSearchParams({ ...(filter.q ? { q: filter.q } : {}), ...(filter.status ? { status: filter.status } : {}), ...(filter.tag ? { tag: filter.tag } : {}), ...(cursor.value ? { cursor: cursor.value } : {}) })}`),
 );
+const { data: tags, reload: reloadTags } = useLoad(() => api("/subscribers/tags"));
 function search() { cursor.value = null; pages.value = []; reload(); }
 function setStatus(id: string) { filter.status = id; search(); }
 function next() { pages.value.push(cursor.value ?? ""); cursor.value = data.value.nextCursor; reload(); }
@@ -35,7 +36,7 @@ const add = reactive({ email: "", tags: "" });
 const { busy: adding, run: runAdd } = useAction();
 async function addOne() {
   const r = await runAdd(() => post("/subscribers", { email: add.email, tags: add.tags }), (r: any) => (r.created ? `Added: ${r.status}.` : `Already on the list (${r.status}).`));
-  if (r) { add.email = ""; add.tags = ""; reload(true); }
+  if (r) { add.email = ""; add.tags = ""; reload(true); reloadTags(true); }
 }
 
 const file = ref<File | null>(null);
@@ -47,7 +48,7 @@ async function importCsv() {
   form.set("file", file.value);
   form.set("opted_in", optedIn.value ? "1" : "0");
   const r = await runImport(() => api("/subscribers/import", { method: "POST", form }), (r: any) => `Imported ${r.imported}. Skipped ${r.skippedExisting} existing, ${r.skippedSuppressed} suppressed, ${r.invalid} invalid.`);
-  if (r) { file.value = null; optedIn.value = false; (document.getElementById("pf-csv") as HTMLInputElement).value = ""; reload(true); }
+  if (r) { file.value = null; optedIn.value = false; (document.getElementById("pf-csv") as HTMLInputElement).value = ""; reload(true); reloadTags(true); }
 }
 </script>
 
@@ -61,11 +62,17 @@ async function importCsv() {
     <template #title>
       <div class="pf-row" style="justify-content: space-between">
         <PillTabs :items="tabs" :value="filter.status" @change="(e) => setStatus(e.item.id)" />
-        <form class="pf-inline" style="min-width: 260px" @submit.prevent="search">
-          <InputGroup>
+        <form class="pf-inline" style="min-width: 260px; flex-wrap: wrap" @submit.prevent="search">
+          <InputGroup style="flex: 1 1 170px">
             <SearchIcon aria-hidden="true" />
             <Input v-model="filter.q" type="search" placeholder="Search email" aria-label="Search email" />
           </InputGroup>
+          <div v-if="tags?.data.length" data-slot="native-select" style="width: auto; max-width: 14rem">
+            <select v-model="filter.tag" data-slot="native-select-field" aria-label="Filter by tag" @change="search">
+              <option value="">All tags</option>
+              <option v-for="t in tags.data" :key="t" :value="t">{{ t }}</option>
+            </select>
+          </div>
           <Button type="submit">Search</Button>
         </form>
       </div>
@@ -74,8 +81,8 @@ async function importCsv() {
     <TableSkeleton v-else-if="loading" :columns="['Email', 'Status', 'Source', 'Tags', 'Joined']" :rows="8" />
     <Empty v-else-if="!data.data.length">
       <template #icon><UsersIcon /></template>
-      <template #title>{{ filter.q || filter.status ? "No subscribers match" : "No subscribers yet" }}</template>
-      {{ filter.q || filter.status ? "Try another search or status." : "Add one below, import a CSV, or put the signup form on your site." }}
+      <template #title>{{ filter.q || filter.status || filter.tag ? "No subscribers match" : "No subscribers yet" }}</template>
+      {{ filter.q || filter.status || filter.tag ? "Try another search, status or tag." : "Add one below, import a CSV, or put the signup form on your site." }}
     </Empty>
     <div v-else class="pf-table">
       <table data-slot="table">

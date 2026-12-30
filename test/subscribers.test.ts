@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, captureEmail, fetchWorker, setupPublication } from "./helpers";
+import { api, captureEmail, fetchWorker, setupPublication, testEnv } from "./helpers";
 import { addSubscriber, importSubscribersCsv, isSuppressed, eraseSubscriber, getSubscriber, exportSubscribersCsv } from "../src/core/subscribers";
 import { unsubscribeToken } from "../src/core/links";
+import { makeSession } from "../src/core/auth";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -159,5 +160,33 @@ describe("CSV import / export / erase", () => {
     const again = await addSubscriber(ctx, pub.id, { email: "erase-me@example.com" });
     expect(again.id).toBeNull();
     expect(mail.sent).toHaveLength(1);
+  });
+});
+
+describe("dashboard tag filter", () => {
+  it("lists tags in use and filters by exact tag, alongside status and paging", async () => {
+    const { ctx, pub } = await setupPublication({ doubleOptIn: false });
+    const other = await setupPublication({ doubleOptIn: false });
+    await addSubscriber(ctx, pub.id, { email: "a@example.com", tags: ["bsides", "test"] });
+    await addSubscriber(ctx, pub.id, { email: "b@example.com", tags: ["bsides"] });
+    await addSubscriber(ctx, pub.id, { email: "c@example.com", tags: ["bsidesldn26", 'q"uote'] });
+    await addSubscriber(ctx, pub.id, { email: "d@example.com" });
+    await addSubscriber(other.ctx, other.pub.id, { email: "e@example.com", tags: ["elsewhere", "bsides"] });
+    const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
+    const get = async (path: string) => (await (await fetchWorker(`/admin/api/subscribers${path}`, { headers: { cookie } })).json()) as { data: any[]; nextCursor: string | null };
+    const emails = async (qs: string) => (await get(`?${qs}`)).data.map((s) => s.email).sort();
+
+    expect((await get("/tags")).data).toEqual(["bsides", "bsidesldn26", 'q"uote', "test"]);
+    expect(await emails("tag=bsides")).toEqual(["a@example.com", "b@example.com"]);
+    expect(await emails(`tag=${encodeURIComponent('q"uote')}`)).toEqual(["c@example.com"]);
+    expect(await emails("tag=bsides&status=pending")).toEqual([]);
+    expect(await emails("tag=bsides&q=b@")).toEqual(["b@example.com"]);
+    expect(await emails("tag=nope")).toEqual([]);
+    expect(await emails("")).toHaveLength(4);
+
+    const first = await get("?tag=bsides&limit=1");
+    const second = await get(`?tag=bsides&limit=1&cursor=${first.nextCursor}`);
+    expect([...first.data, ...second.data].map((s) => s.email).sort()).toEqual(["a@example.com", "b@example.com"]);
+    expect(second.nextCursor).toBeNull();
   });
 });
