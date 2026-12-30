@@ -161,8 +161,32 @@ ${button("Subscribe", { variant: "solid" })}</form><p class="pf-small pf-muted" 
 <script src="${base}/embed.js" defer></script>`;
 }
 
+/**
+ * With the archive off, the list goes to the newsletter's website and RSS and the sitemap drop out.
+ * Issue pages still open by link, because every email's "View in browser" points at one.
+ */
+function websiteFor(p: Publication, base: string): string | null {
+  if (!p.websiteUrl) return null;
+  try {
+    const u = new URL(p.websiteUrl);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    // A website set to this same archive would redirect forever.
+    if (u.host === new URL(base).host && u.pathname.startsWith("/p/")) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+const archiveOff = (p: Publication) => messagePage("Not found", html`<p>This newsletter doesn't have a public archive.</p>`, { brand: p.name });
+
 function archiveHeader(p: Publication, base: string) {
-  return html`<header class="pf-site-head"><a class="pf-brand" href="${base}/p/${p.slug}">${mascot(30)}<span>${p.name}</span></a><span class="pf-spacer"></span>
+  const brand = html`${mascot(30)}<span>${p.name}</span>`;
+  if (!p.archiveEnabled) {
+    const site = websiteFor(p, base);
+    return html`<header class="pf-site-head">${site ? html`<a class="pf-brand" href="${site}">${brand}</a>` : html`<span class="pf-brand">${brand}</span>`}</header>`;
+  }
+  return html`<header class="pf-site-head"><a class="pf-brand" href="${base}/p/${p.slug}">${brand}</a><span class="pf-spacer"></span>
 ${linkButton(`${base}/p/${p.slug}/rss.xml`, "RSS", { variant: "ghost", size: "sm", icon: "rss" })}</header>`;
 }
 
@@ -172,6 +196,11 @@ pub.get("/p/:publication", async (c) => {
   const ctx = makeCtx(c.env, "public");
   const p = await getPublicationBySlug(ctx, c.req.param("publication"));
   const base = await getBaseUrl(ctx);
+  if (!p.archiveEnabled) {
+    const site = websiteFor(p, base);
+    c.header("cache-control", "no-store");
+    return site ? c.redirect(site, 302) : c.html(archiveOff(p), 404);
+  }
   const issues = await ctx.db
     .select()
     .from(campaigns)
@@ -205,6 +234,7 @@ pub.get("/p/:publication/rss.xml", async (c) => {
   const ctx = makeCtx(c.env, "public");
   const p = await getPublicationBySlug(ctx, c.req.param("publication"));
   const base = await getBaseUrl(ctx);
+  if (!p.archiveEnabled) return c.html(archiveOff(p), 404);
   const issues = await ctx.db
     .select()
     .from(campaigns)
@@ -231,7 +261,7 @@ pub.get("/p/:publication/:slug", async (c) => {
     .from(campaigns)
     .where(and(eq(campaigns.publicationId, p.id), eq(campaigns.slug, c.req.param("slug")), eq(campaigns.status, "sent")))
     .get();
-  if (!issue) return c.html(messagePage("Not found", html`<p>That issue doesn't exist (yet).</p><p><a href="${base}/p/${p.slug}">All issues</a></p>`, { brand: p.name }), 404);
+  if (!issue) return c.html(messagePage("Not found", html`<p>That issue doesn't exist (yet).</p>${p.archiveEnabled ? html`<p><a href="${base}/p/${p.slug}">All issues</a></p>` : ""}`, { brand: p.name }), 404);
 
   // Full-document HTML campaigns are shown in a sandboxed frame; Markdown/HTML bodies render inline.
   const isFullDoc = /<html[\s>]/i.test(issue.html);
@@ -242,15 +272,16 @@ pub.get("/p/:publication/:slug", async (c) => {
   const url = `${base}/p/${p.slug}/${issue.slug}`;
   const desc = issue.preheader || `An issue of ${p.name}`;
   const head = raw(
-    `<link rel="canonical" href="${url}"><meta property="og:type" content="article"><meta property="og:title" content="${escapeXml(issue.subject)}"><meta property="og:description" content="${escapeXml(desc)}"><meta property="og:url" content="${url}">${firstImg ? `<meta property="og:image" content="${firstImg}"><meta name="twitter:card" content="summary_large_image">` : `<meta property="og:image" content="${base}${mascotUrl(512)}"><meta name="twitter:card" content="summary">`}<link rel="alternate" type="application/rss+xml" href="${base}/p/${p.slug}/rss.xml">`,
+    `<link rel="canonical" href="${url}"><meta property="og:type" content="article"><meta property="og:title" content="${escapeXml(issue.subject)}"><meta property="og:description" content="${escapeXml(desc)}"><meta property="og:url" content="${url}">${firstImg ? `<meta property="og:image" content="${firstImg}"><meta name="twitter:card" content="summary_large_image">` : `<meta property="og:image" content="${base}${mascotUrl(512)}"><meta name="twitter:card" content="summary">`}${p.archiveEnabled ? `<link rel="alternate" type="application/rss+xml" href="${base}/p/${p.slug}/rss.xml">` : ""}`,
   );
   return c.html(
     page({
       title: `${issue.subject} — ${p.name}`,
       description: desc,
+      noindex: !p.archiveEnabled,
       head,
       body: html`<div class="pf-site">${archiveHeader(p, base)}<main class="pf-site-main">
-<div class="pf-stack" style="gap:8px"><a class="pf-back" href="${base}/p/${p.slug}">${icon("arrowLeft", 14)}All issues · ${fmtDay(issue.sentAt!)}</a>
+<div class="pf-stack" style="gap:8px">${p.archiveEnabled ? html`<a class="pf-back" href="${base}/p/${p.slug}">${icon("arrowLeft", 14)}All issues · ${fmtDay(issue.sentAt!)}</a>` : html`<span class="pf-small pf-muted">${fmtDay(issue.sentAt!)}</span>`}
 <h1>${issue.subject}</h1>${issue.preheader ? html`<p class="pf-muted" style="font-size:1rem">${issue.preheader}</p>` : ""}</div>
 ${content}
 ${card({ title: html`Get the next issue of ${p.name}`, body: subscribeForm(p, base, `archive:${issue.slug}`) })}
@@ -265,6 +296,7 @@ pub.get("/sitemap.xml", async (c) => {
   const pubs = await listPublications(ctx);
   const urls: string[] = [];
   for (const p of pubs) {
+    if (!p.archiveEnabled) continue;
     urls.push(`<url><loc>${base}/p/${p.slug}</loc></url>`);
     const issues = await ctx.db
       .select({ slug: campaigns.slug, sentAt: campaigns.sentAt })

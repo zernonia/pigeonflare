@@ -79,6 +79,8 @@ function pubInput(f: Record<string, unknown>) {
     webhookUrl: s("webhookUrl") || null,
     sender: (f.sender === "ses" ? "ses" : "cloudflare") as "ses" | "cloudflare",
     doubleOptIn: f.doubleOptIn !== false && f.doubleOptIn !== "false",
+    // Left alone when absent, so a dashboard tab from before this setting can't turn the archive back on.
+    archiveEnabled: f.archiveEnabled === undefined ? undefined : f.archiveEnabled !== false && f.archiveEnabled !== "false",
   };
 }
 

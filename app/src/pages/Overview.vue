@@ -40,7 +40,8 @@ const archive = computed(() => `${session.baseUrl}/p/${session.publication?.slug
 
 <template>
   <PageHeader :title="session.publication?.name">
-    Archive: <a :href="archive">{{ archive.replace(/^https?:\/\//, "") }}</a>
+    <template v-if="session.publication?.archiveEnabled">Archive: <a :href="archive">{{ archive.replace(/^https?:\/\//, "") }}</a></template>
+    <template v-else>Public archive is off. <RouterLink to="/settings">Settings</RouterLink></template>
     <template #actions><LinkButton data-variant="solid" to="/campaigns/new"><PlusIcon aria-hidden="true" />New campaign</LinkButton></template>
   </PageHeader>
 

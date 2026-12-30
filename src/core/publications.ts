@@ -15,6 +15,7 @@ export interface PublicationInput {
   sender?: "cloudflare" | "ses";
   footerAddress?: string;
   doubleOptIn?: boolean;
+  archiveEnabled?: boolean;
   allowedOrigins?: string[];
   websiteUrl?: string | null;
   webhookUrl?: string | null;
@@ -48,6 +49,7 @@ function clean(input: PublicationInput) {
   }
   if (input.footerAddress !== undefined) out.footerAddress = input.footerAddress.trim().slice(0, 300);
   if (input.doubleOptIn !== undefined) out.doubleOptIn = !!input.doubleOptIn;
+  if (input.archiveEnabled !== undefined) out.archiveEnabled = !!input.archiveEnabled;
   if (input.allowedOrigins !== undefined) {
     out.allowedOrigins = input.allowedOrigins
       .map((o) => o.trim().replace(/\/+$/, ""))
@@ -94,6 +96,7 @@ export async function createPublication(ctx: Ctx, input: PublicationInput): Prom
     sender: c.sender ?? "cloudflare",
     footerAddress: c.footerAddress ?? "",
     doubleOptIn: c.doubleOptIn ?? true,
+    archiveEnabled: c.archiveEnabled ?? true,
     allowedOrigins: c.allowedOrigins ?? [],
     websiteUrl: c.websiteUrl ?? null,
     webhookUrl: c.webhookUrl ?? null,

@@ -1,0 +1,1 @@
+ALTER TABLE `publications` ADD `archive_enabled` integer DEFAULT true NOT NULL;

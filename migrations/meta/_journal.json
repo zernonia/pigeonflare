@@ -15,6 +15,13 @@
       "when": 1797171759737,
       "tag": "0001_cloudflare_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798622078761,
+      "tag": "0002_archive_enabled",
+      "breakpoints": true
     }
   ]
 }

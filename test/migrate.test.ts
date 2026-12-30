@@ -11,7 +11,7 @@ const tables = async () =>
 
 describe("self-applying migrations", () => {
   it("embeds every migration file, in order", () => {
-    expect(MIGRATIONS.map((m) => m.name)).toEqual(["0000_init.sql", "0001_cloudflare_connection.sql"]);
+    expect(MIGRATIONS.map((m) => m.name)).toEqual(["0000_init.sql", "0001_cloudflare_connection.sql", "0002_archive_enabled.sql"]);
     expect(splitStatements(MIGRATIONS[0]!.sql).length).toBeGreaterThan(10);
   });
 
@@ -22,6 +22,7 @@ describe("self-applying migrations", () => {
     expect(rows.results.map((r) => [r.name, r.n])).toEqual([
       ["0000_init.sql", 1],
       ["0001_cloudflare_connection.sql", 1],
+      ["0002_archive_enabled.sql", 1],
     ]);
   });
 

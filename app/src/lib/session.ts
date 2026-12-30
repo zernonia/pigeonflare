@@ -15,6 +15,7 @@ export interface Publication {
   webhookUrl: string | null;
   sender: "cloudflare" | "ses";
   doubleOptIn: boolean;
+  archiveEnabled: boolean;
 }
 
 export const session = reactive({

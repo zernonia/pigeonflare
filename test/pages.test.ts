@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { captureEmail, captureQueue, fetchWorker, seedActive, setupPublication } from "./helpers";
+import { captureEmail, captureQueue, fetchWorker, seedActive, setupPublication, testEnv } from "./helpers";
+import { makeSession } from "../src/core/auth";
+import { getPublication, updatePublication } from "../src/core/publications";
 import { createCampaign, scheduleCampaign } from "../src/core/campaigns";
 import { handleQueueMessage } from "../src/core/sending";
 import { htmlToText, markdownToHtml } from "../src/core/render";
@@ -81,6 +83,58 @@ describe("public archive", () => {
 
     const sitemap = await (await fetchWorker("/sitemap.xml")).text();
     expect(sitemap).toContain(`/p/${pub.slug}/${c.slug}</loc>`);
+  });
+
+  it("when turned off, redirects the list to the website and keeps issues reachable only by link", async () => {
+    const { ctx, pub } = await setupPublication();
+    const other = await setupPublication();
+    await seedActive(ctx, pub.id, 1);
+    const q = captureQueue();
+    const mail = captureEmail();
+    const c = await createCampaign(ctx, pub.id, { subject: "Quiet issue", markdown: "Hello" });
+    await updatePublication(ctx, pub.id, { archiveEnabled: false });
+    await scheduleCampaign(ctx, pub.id, c.id, { now: true });
+    while (q.length) await handleQueueMessage(ctx, q.shift()!, 1);
+    const get = (path: string) => fetchWorker(path, { redirect: "manual" });
+
+    const list = await get(`/p/${pub.slug}`);
+    expect(list.status).toBe(302);
+    expect(list.headers.get("location")).toBe("https://aigamevault.com/");
+    expect(list.headers.get("cache-control")).toBe("no-store");
+    expect((await get(`/p/${pub.slug}/rss.xml`)).status).toBe(404);
+
+    // The email's "View in browser" link still opens, without leading back to the archive.
+    expect(mail.sent[0]!.html).toContain(`/p/${pub.slug}/${c.slug}`);
+    const issue = await get(`/p/${pub.slug}/${c.slug}`);
+    expect(issue.status).toBe(200);
+    const page = await issue.text();
+    expect(page).toContain('<meta name="robots" content="noindex">');
+    expect(page).not.toContain("rss.xml");
+    expect(page).not.toContain(`href="https://pigeonflare.test/p/${pub.slug}"`);
+
+    const sitemap = await (await get("/sitemap.xml")).text();
+    expect(sitemap).not.toContain(`/p/${pub.slug}`);
+    expect(sitemap).toContain(`/p/${other.pub.slug}</loc>`);
+
+    // No website, or one that points back at the archive: not found instead of a redirect loop.
+    for (const websiteUrl of [null, `https://pigeonflare.test/p/${pub.slug}`]) {
+      await updatePublication(ctx, pub.id, { websiteUrl });
+      expect((await get(`/p/${pub.slug}`)).status).toBe(404);
+    }
+
+    // Saving settings without the field leaves it off; turning it on brings everything back.
+    const cookie = `pf_session=${await makeSession(testEnv.APP_SECRET, "owner@example.com")}; pf_pub=${pub.id}`;
+    const save = (extra: object) =>
+      fetchWorker("/admin/api/settings", {
+        method: "PUT",
+        headers: { cookie, "content-type": "application/json", origin: "https://pigeonflare.test" },
+        body: JSON.stringify({ name: pub.name, fromEmail: pub.fromEmail, footerAddress: pub.footerAddress, ...extra }),
+      });
+    expect((await save({})).status).toBe(200);
+    expect((await getPublication(ctx, pub.id)).archiveEnabled).toBe(false);
+    expect((await save({ archiveEnabled: true })).status).toBe(200);
+    expect((await get(`/p/${pub.slug}`)).status).toBe(200);
+    expect((await get(`/p/${pub.slug}/rss.xml`)).status).toBe(200);
   });
 });
 

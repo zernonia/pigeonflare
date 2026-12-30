@@ -15,6 +15,7 @@ export const publications = sqliteTable(
     sender: text("sender", { enum: ["cloudflare", "ses"] }).notNull().default("cloudflare"),
     footerAddress: text("footer_address").notNull().default(""),
     doubleOptIn: integer("double_opt_in", { mode: "boolean" }).notNull().default(true),
+    archiveEnabled: integer("archive_enabled", { mode: "boolean" }).notNull().default(true),
     allowedOrigins: text("allowed_origins", { mode: "json" }).$type<string[]>().notNull().default([]),
     websiteUrl: text("website_url"),
     webhookUrl: text("webhook_url"),
